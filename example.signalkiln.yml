@@ -1,0 +1,20 @@
+# Example SignalKiln configuration.
+# Copy to .signalkiln.yml in your repository root and adjust.
+
+llm:
+  provider: fireworks
+  model: accounts/fireworks/models/qwen3-235b-a22b
+
+# Deterministic checks that turn claims into machine evidence.
+# The id must match a CheckId the action knows how to run.
+checks:
+  - id: tests-pass
+    title: Test suite passes
+    description: Runs the test suite and records the exit code.
+  - id: repro-script-runs
+    title: Reproduction script runs
+    description: Runs the reproduction script attached to the issue, if any.
+
+report:
+  # Post one evidence card per claim as a comment.
+  comment: true

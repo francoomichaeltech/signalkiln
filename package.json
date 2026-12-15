@@ -1,0 +1,22 @@
+{
+  "name": "signalkiln",
+  "version": "0.0.0",
+  "description": "Evidence gate for open-source inboxes: checks issues and pull requests and reports what is proven by code, what is disproven, and what is unverified.",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json && pnpm --filter \"./packages/*\" typecheck",
+    "lint": "biome check .",
+    "test": "vitest run",
+    "format": "biome format --write ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

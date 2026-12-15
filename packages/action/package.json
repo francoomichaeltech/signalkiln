@@ -1,0 +1,16 @@
+{
+  "name": "@signalkiln/action",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./trusted": "./src/trusted.ts",
+    "./untrusted": "./src/untrusted.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@signalkiln/core": "workspace:*"
+  }
+}
