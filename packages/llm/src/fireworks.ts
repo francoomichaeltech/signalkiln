@@ -123,6 +123,23 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/**
+ * The code of the underlying network failure, for example ETIMEDOUT or
+ * ENOTFOUND. Node's fetch rejects with a generic "fetch failed" and carries
+ * the real cause on the error's cause property. Null when there is none.
+ */
+function causeCodeOf(error: unknown): string | null {
+  if (typeof error !== "object" || error === null || !("cause" in error)) {
+    return null;
+  }
+  const cause = (error as { readonly cause?: unknown }).cause;
+  if (typeof cause !== "object" || cause === null || !("code" in cause)) {
+    return null;
+  }
+  const code = (cause as { readonly code?: unknown }).code;
+  return typeof code === "string" ? code : null;
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
@@ -221,9 +238,11 @@ export function createFireworksClient(options: FireworksClientOptions): Firework
           response = await fetchImpl(url, { method: "POST", headers, body });
         } catch (error) {
           if (attempt >= MAX_ATTEMPTS) {
+            const causeCode = causeCodeOf(error);
             return errorResult(
               "unavailable",
-              `Could not reach Fireworks: ${messageOf(error)}. Retried once and failed again; try again later.`,
+              `Could not reach Fireworks${causeCode === null ? "" : ` (cause ${causeCode})`}: ` +
+                `${messageOf(error)}. Retried once and failed again; try again later.`,
             );
           }
           await sleep(retryDelayMs);

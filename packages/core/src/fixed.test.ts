@@ -166,6 +166,10 @@ describe("verifyFixProposal", () => {
       expect(verification.code).toBe("verified");
       expect(verification.label).toBe("likely-fixed:v1.1.0");
       expect(verification.reason).toContain("v1.1.0");
+      // A verified proposal is still only likely: the commit never simply
+      // "fixed" the bug.
+      expect(verification.reason).toContain("likely fixed");
+      expect(verification.reason).not.toContain("commit fixed");
     }
   });
 
@@ -175,6 +179,8 @@ describe("verifyFixProposal", () => {
     if (verification.status === "verified") {
       expect(verification.label).toBe("fixed-unreleased");
       expect(verification.reason).toContain("without a release");
+      expect(verification.reason).toContain("likely fixed");
+      expect(verification.reason).not.toContain("commit fixed");
     }
   });
 

@@ -260,8 +260,10 @@ export function verifyFixProposal(input: VerifyFixProposalInput): FixVerificatio
     status,
     code: "verified",
     reason:
-      `Both quotes appear in the cited texts and match each other, so the commit fixed the ` +
-      `reported bug${commit.releaseTag === null ? " without a release yet" : ` in ${commit.releaseTag}`}.`,
+      `Both quotes appear in the cited texts and match each other, so the commit likely fixed ` +
+      `the reported bug${
+        commit.releaseTag === null ? " without a release yet" : ` in ${commit.releaseTag}`
+      }.`,
     label,
   };
 }

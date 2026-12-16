@@ -5,9 +5,11 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "dupes": "tsx src/dupesEval.ts"
+    "dupes": "tsx src/dupesEval.ts",
+    "fixed": "tsx src/fixedEval.ts"
   },
   "dependencies": {
+    "@signalkiln/action": "workspace:*",
     "@signalkiln/core": "workspace:*",
     "@signalkiln/llm": "workspace:*",
     "@signalkiln/replay": "workspace:*",

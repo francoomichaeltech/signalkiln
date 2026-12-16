@@ -5,17 +5,18 @@
   "type": "module",
   "exports": {
     "./trusted": "./src/trusted.ts",
-    "./untrusted": "./src/untrusted.ts"
+    "./untrusted": "./src/untrusted.ts",
+    "./fixSearch": "./src/fixSearch.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "claims-smoke": "tsx src/claimsSmoke.ts"
   },
   "dependencies": {
-    "@signalkiln/core": "workspace:*"
+    "@signalkiln/core": "workspace:*",
+    "@signalkiln/llm": "workspace:*"
   },
   "devDependencies": {
-    "@signalkiln/llm": "workspace:*",
     "@types/node": "^22.20.8",
     "tsx": "^4.23.16"
   }

@@ -130,6 +130,20 @@ describe("completeJson", () => {
     const result = await createClient(fetch).completeJson(REQUEST);
     expect(result).toMatchObject({ ok: false, kind: "unavailable" });
     expect(fetch).toHaveBeenCalledTimes(2);
+    if (!result.ok) {
+      // No cause code on a plain rejection: the message stays as it was.
+      expect(result.message).not.toContain("cause");
+    }
+  });
+
+  it("names the underlying network cause code when fetch provides one", async () => {
+    const failure = new Error("fetch failed", { cause: { code: "ENOTFOUND" } });
+    const fetch = vi.fn<FireworksFetch>().mockRejectedValue(failure);
+    const result = await createClient(fetch).completeJson(REQUEST);
+    expect(result).toMatchObject({ ok: false, kind: "unavailable" });
+    if (!result.ok) {
+      expect(result.message).toContain("(cause ENOTFOUND)");
+    }
   });
 
   it("returns truncated when finish_reason is length, without retrying", async () => {

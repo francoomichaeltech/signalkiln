@@ -200,10 +200,10 @@ importers:
       '@signalkiln/core':
         specifier: workspace:*
         version: link:../core
-    devDependencies:
       '@signalkiln/llm':
         specifier: workspace:*
         version: link:../llm
+    devDependencies:
       '@types/node':
         specifier: ^22.20.8
         version: 22.20.8
@@ -223,6 +223,9 @@ importers:
 
   packages/eval:
     dependencies:
+      '@signalkiln/action':
+        specifier: workspace:*
+        version: link:../action
       '@signalkiln/core':
         specifier: workspace:*
         version: link:../core

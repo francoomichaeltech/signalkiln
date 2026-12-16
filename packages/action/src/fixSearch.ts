@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { type Bm25Document, createBm25Index } from "@signalkiln/core/dupes";
+import { asUntrustedData } from "@signalkiln/llm";
 
 const GIT_TIMEOUT_MS = 10_000;
 const GIT_MAX_BUFFER_BYTES = 10 * 1024 * 1024;
@@ -48,6 +49,36 @@ export interface FoundFixCandidate {
   readonly releaseTag: string | null;
   /** Why the commit was selected. */
   readonly matchReason: FixMatchReason;
+}
+
+/**
+ * Builds the user message for the fix decision: the report and the fix
+ * candidates in untrusted-data blocks, with the fields the model chooses
+ * from. The same builder serves the smoke pipeline and the replay eval, so
+ * the two cannot drift. Pure.
+ */
+export function buildFixPrompt(
+  report: string,
+  candidates: ReadonlyArray<FoundFixCandidate>,
+): string {
+  const parts = [
+    "Bug report:",
+    asUntrustedData("bug report", report),
+    "Fix candidates (choose at most one commit SHA, or null):",
+  ];
+  for (const candidate of candidates) {
+    parts.push(`Commit ${candidate.sha} (${candidate.date.slice(0, 10)}): ${candidate.subject}`);
+    // Commit messages are text from repository history, so they get the same
+    // untrusted-data boundary as the report.
+    parts.push(asUntrustedData("commit message", candidate.message));
+    parts.push(`Changed files: ${candidate.filesChanged.join(", ")}`);
+    parts.push(
+      candidate.releaseTag === null
+        ? "Not released before the report instant."
+        : `Released in: ${candidate.releaseTag}`,
+    );
+  }
+  return parts.join("\n");
 }
 
 export interface FindFixCandidatesInput {

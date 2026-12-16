@@ -19,7 +19,7 @@ import {
   verifyFixProposal,
 } from "@signalkiln/core/fixed";
 import { asUntrustedData, createFireworksClient, type FireworksClient } from "@signalkiln/llm";
-import { type FoundFixCandidate, findFixCandidates } from "./fixSearch.ts";
+import { buildFixPrompt, type FoundFixCandidate, findFixCandidates } from "./fixSearch.ts";
 import { createRepoSearch, type RepoSearch } from "./repoSearch.ts";
 
 const USAGE =
@@ -124,27 +124,6 @@ const STATUS_LABELS: Readonly<Record<string, string>> = {
   failed: "Failed",
   unverified: "Unverified",
 };
-
-function buildFixPrompt(report: string, candidates: ReadonlyArray<FoundFixCandidate>): string {
-  const parts = [
-    "Bug report:",
-    asUntrustedData("bug report", report),
-    "Fix candidates (choose at most one commit SHA, or null):",
-  ];
-  for (const candidate of candidates) {
-    parts.push(`Commit ${candidate.sha} (${candidate.date.slice(0, 10)}): ${candidate.subject}`);
-    // Commit messages are text from repository history, so they get the same
-    // untrusted-data boundary as the report.
-    parts.push(asUntrustedData("commit message", candidate.message));
-    parts.push(`Changed files: ${candidate.filesChanged.join(", ")}`);
-    parts.push(
-      candidate.releaseTag === null
-        ? "Not released before the report instant."
-        : `Released in: ${candidate.releaseTag}`,
-    );
-  }
-  return parts.join("\n");
-}
 
 export interface ReportedTagResolution {
   readonly tag: string;
