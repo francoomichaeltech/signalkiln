@@ -1,0 +1,17 @@
+{
+  "number": 5931,
+  "title": "pip install fails behind a corporate proxy",
+  "body": "pip install requests fails with a connection timeout whenever the corporate proxy is enabled.",
+  "createdAt": "2024-01-03T11:22:00Z",
+  "closedAt": "2024-01-04T16:45:00Z",
+  "stateReason": "DUPLICATE",
+  "labels": {
+    "nodes": [{ "name": "type-bug" }]
+  },
+  "timelineItems": {
+    "nodes": [{ "canonical": { "__typename": "Issue", "number": 5922 } }]
+  },
+  "closedByPullRequestsReferences": {
+    "nodes": []
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "number": 16000,
+  "title": "Please add a --watch flag",
+  "body": "It would be nice if Prettier could watch files and reformat them on change.",
+  "createdAt": "2024-01-20T13:37:00Z",
+  "closedAt": "2024-01-22T10:05:00Z",
+  "stateReason": "NOT_PLANNED",
+  "labels": {
+    "nodes": [{ "name": "type:invalid" }]
+  },
+  "timelineItems": {
+    "nodes": []
+  },
+  "closedByPullRequestsReferences": {
+    "nodes": []
+  }
+}

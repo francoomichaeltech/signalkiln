@@ -1,0 +1,17 @@
+{
+  "number": 16423,
+  "title": "Build fails with 'cannot find module' after upgrade",
+  "body": "After upgrading to the latest release, the build fails with 'cannot find module' for a dependency that resolves fine in the dev server.",
+  "createdAt": "2024-03-04T07:41:00Z",
+  "closedAt": "2024-03-06T12:18:00Z",
+  "stateReason": "DUPLICATE",
+  "labels": {
+    "nodes": []
+  },
+  "timelineItems": {
+    "nodes": [{ "canonical": { "__typename": "PullRequest", "number": 16700 } }]
+  },
+  "closedByPullRequestsReferences": {
+    "nodes": []
+  }
+}

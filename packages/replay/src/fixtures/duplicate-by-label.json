@@ -1,0 +1,17 @@
+{
+  "number": 15607,
+  "title": "Dev server does not restart on vite.config.ts change",
+  "body": "When I edit vite.config.ts while the dev server is running, the server does not restart and keeps the old config.",
+  "createdAt": "2024-01-02T09:14:00Z",
+  "closedAt": "2024-01-06T18:30:00Z",
+  "stateReason": "COMPLETED",
+  "labels": {
+    "nodes": [{ "name": "duplicate" }, { "name": "bug" }]
+  },
+  "timelineItems": {
+    "nodes": []
+  },
+  "closedByPullRequestsReferences": {
+    "nodes": []
+  }
+}
