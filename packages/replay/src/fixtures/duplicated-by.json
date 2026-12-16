@@ -1,0 +1,36 @@
+{
+  "number": 458,
+  "title": "pip cannot install from a requirements file with a Unicode path",
+  "body": "When requirements.txt contains a path with Unicode characters, pip fails to resolve it on Windows.",
+  "createdAt": "2023-11-02T10:00:00Z",
+  "closedAt": "2023-12-01T09:30:00Z",
+  "stateReason": "COMPLETED",
+  "labels": {
+    "nodes": [{ "name": "type-bug" }]
+  },
+  "timelineItems": {
+    "nodes": [
+      {
+        "__typename": "MarkedAsDuplicateEvent",
+        "createdAt": "2023-11-20T14:00:00Z",
+        "canonical": { "__typename": "Issue", "number": 458 },
+        "duplicate": { "__typename": "Issue", "number": 460 }
+      },
+      {
+        "__typename": "MarkedAsDuplicateEvent",
+        "createdAt": "2023-11-25T08:15:00Z",
+        "canonical": { "__typename": "Issue", "number": 458 },
+        "duplicate": { "__typename": "Issue", "number": 461 }
+      },
+      {
+        "__typename": "MarkedAsDuplicateEvent",
+        "createdAt": "2023-11-26T10:00:00Z",
+        "canonical": { "__typename": "Issue", "number": 458 },
+        "duplicate": { "__typename": "Issue", "number": 458 }
+      }
+    ]
+  },
+  "closedByPullRequestsReferences": {
+    "nodes": []
+  }
+}

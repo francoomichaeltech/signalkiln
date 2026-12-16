@@ -9,7 +9,14 @@
     "nodes": [{ "name": "type-bug" }]
   },
   "timelineItems": {
-    "nodes": [{ "canonical": { "__typename": "Issue", "number": 5922 } }]
+    "nodes": [
+      {
+        "__typename": "MarkedAsDuplicateEvent",
+        "createdAt": "2024-01-04T16:40:00Z",
+        "canonical": { "__typename": "Issue", "number": 5922 },
+        "duplicate": { "__typename": "Issue", "number": 5931 }
+      }
+    ]
   },
   "closedByPullRequestsReferences": {
     "nodes": []

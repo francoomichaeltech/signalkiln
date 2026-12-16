@@ -1,0 +1,30 @@
+{
+  "number": 100,
+  "title": "Crash when resolving an extras dependency cycle",
+  "body": "Two packages that require each other through extras make the resolver crash.",
+  "createdAt": "2024-04-01T09:00:00Z",
+  "closedAt": "2024-04-10T17:20:00Z",
+  "stateReason": "COMPLETED",
+  "labels": {
+    "nodes": []
+  },
+  "timelineItems": {
+    "nodes": [
+      {
+        "__typename": "MarkedAsDuplicateEvent",
+        "createdAt": "2024-04-05T11:00:00Z",
+        "canonical": { "__typename": "Issue", "number": 200 },
+        "duplicate": { "__typename": "Issue", "number": 100 }
+      },
+      {
+        "__typename": "UnmarkedAsDuplicateEvent",
+        "createdAt": "2024-04-06T09:45:00Z",
+        "canonical": { "__typename": "Issue", "number": 200 },
+        "duplicate": { "__typename": "Issue", "number": 100 }
+      }
+    ]
+  },
+  "closedByPullRequestsReferences": {
+    "nodes": []
+  }
+}

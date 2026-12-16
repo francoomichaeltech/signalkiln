@@ -26,6 +26,7 @@ const cases: ReadonlyArray<FixtureCase> = [
       labels: ["duplicate", "bug"],
       isDuplicate: true,
       duplicateOf: null,
+      duplicatedBy: [],
       closingPrs: [],
     },
   },
@@ -38,6 +39,7 @@ const cases: ReadonlyArray<FixtureCase> = [
       labels: ["type-bug"],
       isDuplicate: true,
       duplicateOf: 5922,
+      duplicatedBy: [],
       closingPrs: [],
     },
   },
@@ -50,6 +52,7 @@ const cases: ReadonlyArray<FixtureCase> = [
       labels: [],
       isDuplicate: false,
       duplicateOf: null,
+      duplicatedBy: [],
       closingPrs: [
         {
           number: 12400,
@@ -69,6 +72,7 @@ const cases: ReadonlyArray<FixtureCase> = [
       labels: ["type:invalid"],
       isDuplicate: false,
       duplicateOf: null,
+      duplicatedBy: [],
       closingPrs: [],
     },
   },
@@ -81,6 +85,50 @@ const cases: ReadonlyArray<FixtureCase> = [
       labels: [],
       isDuplicate: true,
       duplicateOf: 16700,
+      duplicatedBy: [],
+      closingPrs: [],
+    },
+  },
+  {
+    // Real bug case: psf/black #458 is a canonical issue, so the event has
+    // canonical = itself. The old mapping read canonical without checking
+    // which side this issue is on and produced duplicateOf = 458.
+    file: "duplicated-by.json",
+    repo: "psf/black",
+    expected: {
+      number: 458,
+      stateReason: "completed",
+      labels: ["type-bug"],
+      isDuplicate: false,
+      duplicateOf: null,
+      duplicatedBy: [460, 461],
+      closingPrs: [],
+    },
+  },
+  {
+    // Marked and then unmarked: the pair is cancelled, so duplicateOf is null.
+    file: "unmarked-duplicate.json",
+    repo: "psf/black",
+    expected: {
+      number: 100,
+      stateReason: "completed",
+      isDuplicate: false,
+      duplicateOf: null,
+      duplicatedBy: [],
+      closingPrs: [],
+    },
+  },
+  {
+    // Unmarked and then marked again towards a pull request: the newest
+    // active mark wins. Events alone never make isDuplicate true.
+    file: "remarked-duplicate.json",
+    repo: "vitejs/vite",
+    expected: {
+      number: 500,
+      stateReason: "completed",
+      isDuplicate: false,
+      duplicateOf: 700,
+      duplicatedBy: [],
       closingPrs: [],
     },
   },
@@ -108,18 +156,29 @@ describe("mapIssue", () => {
       labels: ["type-bug"],
       isDuplicate: true,
       duplicateOf: 5922,
+      duplicateOfSource: "canonical-timeline",
+      duplicatedBy: [],
       closingPrs: [],
     });
   });
 
-  it("keeps the canonical union member name from the response", () => {
+  it("keeps the union member names from the response", () => {
     const issue = loadFixture("duplicate-of-pull-request.json");
     const event = issue.timelineItems.nodes.at(0);
     expect(event?.canonical.__typename).toBe("PullRequest");
     expect(event?.canonical.number).toBe(16700);
+    expect(event?.duplicate.__typename).toBe("Issue");
+    expect(event?.duplicate.number).toBe(16423);
     // The duplicate target being a pull request does not change the record:
     // duplicateOf still carries the canonical number.
     expect(mapIssue(issue, "vitejs/vite").duplicateOf).toBe(16700);
+  });
+
+  it("never reports the issue's own number as a duplicate relation", () => {
+    // The fixture contains a self-referencing pair event (458 -> 458).
+    const record = mapIssue(loadFixture("duplicated-by.json"), "psf/black");
+    expect(record.duplicateOf).not.toBe(458);
+    expect(record.duplicatedBy).not.toContain(458);
   });
 });
 

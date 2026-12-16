@@ -2,7 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { type CliOptions, parseArgs } from "./args.ts";
-import { createGraphqlQuery, fetchClosedIssues } from "./github.ts";
+import { createGraphqlQuery, fetchClosedIssues, fetchIssueComments } from "./github.ts";
 import { runExport } from "./runExport.ts";
 
 /**
@@ -30,9 +30,12 @@ export async function main(
     return 1;
   }
   try {
+    const query = createGraphqlQuery(token);
     await runExport(options, {
       fetchClosedIssues: (repo, since, until) =>
-        fetchClosedIssues(createGraphqlQuery(token), repo, since, until, console.log),
+        fetchClosedIssues(query, repo, since, until, console.log),
+      fetchIssueComments: (repo, issueNumber) =>
+        fetchIssueComments(query, repo, issueNumber, console.log),
       writeFile: async (path, contents) => {
         await mkdir(dirname(path), { recursive: true });
         await writeFile(path, contents, "utf8");

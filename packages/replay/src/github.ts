@@ -1,5 +1,6 @@
 import { graphql } from "@octokit/graphql";
 import { type DateWindow, splitWindowByMonth } from "./monthWindows.ts";
+import { type RawComment, rawCommentSchema } from "./rawComment.ts";
 import { type RawIssue, rawIssueSchema } from "./rawIssue.ts";
 
 /**
@@ -34,17 +35,25 @@ const SEARCH_CLOSED_ISSUES_QUERY = `
               name
             }
           }
-          timelineItems(itemTypes: [MARKED_AS_DUPLICATE_EVENT], first: 1) {
+          timelineItems(itemTypes: [MARKED_AS_DUPLICATE_EVENT, UNMARKED_AS_DUPLICATE_EVENT], first: 100) {
             nodes {
+              __typename
               ... on MarkedAsDuplicateEvent {
+                createdAt
                 canonical {
-                  __typename
-                  ... on Issue {
-                    number
-                  }
-                  ... on PullRequest {
-                    number
-                  }
+                  ...issueOrPullRequestRef
+                }
+                duplicate {
+                  ...issueOrPullRequestRef
+                }
+              }
+              ... on UnmarkedAsDuplicateEvent {
+                createdAt
+                canonical {
+                  ...issueOrPullRequestRef
+                }
+                duplicate {
+                  ...issueOrPullRequestRef
                 }
               }
             }
@@ -67,6 +76,25 @@ const SEARCH_CLOSED_ISSUES_QUERY = `
     }
   }
 `;
+
+// Both duplicate events appear on the timelines of both sides of the pair: on
+// the canonical issue, canonical = itself and duplicate = the other issue, and
+// the other way around. The mapping decides which side this issue is on, so
+// the query must fetch both fields. UnmarkedAsDuplicateEvent cancels a pair.
+const ISSUE_OR_PULL_REQUEST_REF_FRAGMENT = `
+  fragment issueOrPullRequestRef on IssueOrPullRequest {
+    __typename
+    ... on Issue {
+      number
+    }
+    ... on PullRequest {
+      number
+    }
+  }
+`;
+
+const SEARCH_CLOSED_ISSUES_DOCUMENT = `${SEARCH_CLOSED_ISSUES_QUERY}
+${ISSUE_OR_PULL_REQUEST_REF_FRAGMENT}`;
 
 /**
  * Creates a GraphQL query function authenticated with the given token. The
@@ -97,13 +125,14 @@ function sleep(ms: number): Promise<void> {
 
 async function queryWithRetry<T>(
   query: GraphqlQuery,
+  document: string,
   parameters: Record<string, unknown>,
   log: (message: string) => void,
 ): Promise<T> {
   let attempt = 1;
   for (;;) {
     try {
-      return await query<T>(SEARCH_CLOSED_ISSUES_QUERY, parameters);
+      return await query<T>(document, parameters);
     } catch (error) {
       if (!isRateLimitError(error) || attempt === MAX_ATTEMPTS) {
         throw error;
@@ -161,6 +190,7 @@ export async function fetchClosedIssues(
       // references `after`, whose type would otherwise flow back from response.
       const response: SearchIssuesResponse = await queryWithRetry<SearchIssuesResponse>(
         query,
+        SEARCH_CLOSED_ISSUES_DOCUMENT,
         { searchQuery: searchQueryFor(repo, window), after },
         log,
       );
@@ -181,4 +211,86 @@ export async function fetchClosedIssues(
     log(`Found ${foundInWindow} closed issues in ${window.since} to ${window.until}.`);
   }
   return issues;
+}
+
+const ISSUE_COMMENTS_QUERY = `
+  query IssueComments($owner: String!, $name: String!, $number: Int!, $after: String) {
+    repository(owner: $owner, name: $name) {
+      issue(number: $number) {
+        comments(first: 100, after: $after) {
+          nodes {
+            body
+            authorAssociation
+          }
+          pageInfo {
+            hasNextPage
+            endCursor
+          }
+        }
+      }
+    }
+  }
+`;
+
+interface IssueCommentsResponse {
+  repository: {
+    issue: {
+      comments: {
+        nodes: ReadonlyArray<unknown>;
+        pageInfo: { hasNextPage: boolean; endCursor: string | null };
+      };
+    } | null;
+  } | null;
+}
+
+function validateComment(node: unknown, repo: string, issueNumber: number): RawComment {
+  const result = rawCommentSchema.safeParse(node);
+  if (!result.success) {
+    throw new Error(
+      `GitHub returned a comment on ${repo}#${issueNumber} that SignalKiln could not parse: ` +
+        `${result.error.message}. Please report this as a SignalKiln bug.`,
+    );
+  }
+  return result.data;
+}
+
+/**
+ * Fetches all comments of one issue, oldest first as GitHub returns them. The
+ * bodies are untrusted contributor text and are only matched against a
+ * duplicate-reference pattern later. Log output is limited to rate limit
+ * retries, so a long export does not become noisy.
+ */
+export async function fetchIssueComments(
+  query: GraphqlQuery,
+  repo: string,
+  issueNumber: number,
+  log: (message: string) => void = () => {},
+): Promise<RawComment[]> {
+  const separatorIndex = repo.indexOf("/");
+  const owner = repo.slice(0, separatorIndex);
+  const name = repo.slice(separatorIndex + 1);
+  if (separatorIndex === -1 || owner === "" || name === "" || name.includes("/")) {
+    throw new Error(`--repo must look like OWNER/NAME, for example pypa/pip. Got "${repo}".`);
+  }
+  const comments: RawComment[] = [];
+  let after: string | null = null;
+  do {
+    const response: IssueCommentsResponse = await queryWithRetry<IssueCommentsResponse>(
+      query,
+      ISSUE_COMMENTS_QUERY,
+      { owner, name, number: issueNumber, after },
+      log,
+    );
+    const issue = response.repository?.issue;
+    if (issue === null || issue === undefined) {
+      throw new Error(
+        `GitHub returned no issue ${issueNumber} in ${repo}, so its comments could not be fetched.`,
+      );
+    }
+    for (const node of issue.comments.nodes) {
+      comments.push(validateComment(node, repo, issueNumber));
+    }
+    after = issue.comments.pageInfo.hasNextPage ? issue.comments.pageInfo.endCursor : null;
+  } while (after !== null);
+  return comments;
 }

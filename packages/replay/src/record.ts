@@ -34,6 +34,14 @@ export const issueRecordSchema = z.object({
   labels: z.array(z.string()),
   isDuplicate: z.boolean(),
   duplicateOf: z.number().int().positive().nullable(),
+  /**
+   * Where duplicateOf came from: inverting the canonical issue's duplicatedBy
+   * list, or a maintainer's "duplicate of #123" comment. Null together with
+   * duplicateOf.
+   */
+  duplicateOfSource: z.enum(["canonical-timeline", "maintainer-comment"]).nullable(),
+  /** Numbers of issues currently marked as duplicates of this issue, sorted. */
+  duplicatedBy: z.array(z.number().int().positive()),
   closingPrs: z.array(closingPrSchema),
 });
 export type IssueRecord = z.output<typeof issueRecordSchema>;

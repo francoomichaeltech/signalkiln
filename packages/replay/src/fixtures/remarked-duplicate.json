@@ -1,0 +1,36 @@
+{
+  "number": 500,
+  "title": "Optimize dependency graph resolution for large monorepos",
+  "body": "Resolution takes several minutes on a monorepo with thousands of dependencies.",
+  "createdAt": "2024-03-01T08:00:00Z",
+  "closedAt": "2024-03-10T14:00:00Z",
+  "stateReason": "COMPLETED",
+  "labels": {
+    "nodes": []
+  },
+  "timelineItems": {
+    "nodes": [
+      {
+        "__typename": "MarkedAsDuplicateEvent",
+        "createdAt": "2024-03-05T10:00:00Z",
+        "canonical": { "__typename": "Issue", "number": 600 },
+        "duplicate": { "__typename": "Issue", "number": 500 }
+      },
+      {
+        "__typename": "UnmarkedAsDuplicateEvent",
+        "createdAt": "2024-03-06T10:00:00Z",
+        "canonical": { "__typename": "Issue", "number": 600 },
+        "duplicate": { "__typename": "Issue", "number": 500 }
+      },
+      {
+        "__typename": "MarkedAsDuplicateEvent",
+        "createdAt": "2024-03-07T10:00:00Z",
+        "canonical": { "__typename": "PullRequest", "number": 700 },
+        "duplicate": { "__typename": "Issue", "number": 500 }
+      }
+    ]
+  },
+  "closedByPullRequestsReferences": {
+    "nodes": []
+  }
+}

@@ -9,7 +9,14 @@
     "nodes": []
   },
   "timelineItems": {
-    "nodes": [{ "canonical": { "__typename": "PullRequest", "number": 16700 } }]
+    "nodes": [
+      {
+        "__typename": "MarkedAsDuplicateEvent",
+        "createdAt": "2024-03-06T12:15:00Z",
+        "canonical": { "__typename": "PullRequest", "number": 16700 },
+        "duplicate": { "__typename": "Issue", "number": 16423 }
+      }
+    ]
   },
   "closedByPullRequestsReferences": {
     "nodes": []
