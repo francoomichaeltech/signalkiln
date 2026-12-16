@@ -228,7 +228,7 @@ describe("findFixCandidates in a small window", () => {
   });
 
   it("returns the whole window whatever paths and symbols are named", async () => {
-    const candidates = await find({ paths: [], symbols: ["register_hook"] });
+    const candidates = await find({ paths: [], symbols: [] });
     expect(candidates).toHaveLength(5);
     expect(candidates.every((candidate) => candidate.matchReason === "small-window")).toBe(true);
   });

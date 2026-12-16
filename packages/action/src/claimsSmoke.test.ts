@@ -4,8 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import type { Claim } from "@signalkiln/core/claims";
+import type { FixProposal } from "@signalkiln/core/fixed";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { parseSmokeArgs, resolveReportedTag } from "./claimsSmoke.ts";
+import {
+  fixDecisionLines,
+  parseSmokeArgs,
+  resolveReportedTag,
+  shouldSkipClaimExtraction,
+} from "./claimsSmoke.ts";
 import { createRepoSearch } from "./repoSearch.ts";
 
 const execFileAsync = promisify(execFile);
@@ -95,6 +101,64 @@ describe("parseSmokeArgs", () => {
   it("skips the -- separator that pnpm forwards to the script", () => {
     const options = parseSmokeArgs(["--", ...VALID]);
     expect(options.repo).toBe("some/dir");
+  });
+});
+
+describe("shouldSkipClaimExtraction", () => {
+  it("skips claim extraction for the fixed check when --reported-tag is given", () => {
+    const options = parseSmokeArgs([...VALID, "--check", "fixed", "--reported-tag", "v1.0.0"]);
+    expect(shouldSkipClaimExtraction(options)).toBe(true);
+  });
+
+  it("does not skip without --reported-tag or outside the fixed check", () => {
+    expect(shouldSkipClaimExtraction(parseSmokeArgs([...VALID, "--check", "fixed"]))).toBe(false);
+    expect(
+      shouldSkipClaimExtraction(
+        parseSmokeArgs([...VALID, "--check", "claims", "--reported-tag", "v1.0.0"]),
+      ),
+    ).toBe(false);
+    expect(shouldSkipClaimExtraction(parseSmokeArgs(VALID))).toBe(false);
+  });
+});
+
+describe("fixDecisionLines", () => {
+  const PROPOSAL_2863: FixProposal = {
+    commit: "2623269dab4de9d47750b1a8af5ae44240e13cf6",
+    quoteReport:
+      "Black stops looking for config at first pyproject.toml file even if there's no black section in it",
+    quoteCommit: "Ignore pyproject.toml missing tool.black section",
+    reason: "The commit makes black skip pyproject.toml files without a tool.black section.",
+  };
+
+  it("prints the proposal and the quote-match diagnostics", () => {
+    const lines = fixDecisionLines(PROPOSAL_2863);
+    expect(lines).toContain(`proposal commit: ${PROPOSAL_2863.commit}`);
+    expect(lines).toContain(`proposal quoteReport: ${PROPOSAL_2863.quoteReport}`);
+    expect(lines).toContain(`proposal quoteCommit: ${PROPOSAL_2863.quoteCommit}`);
+    expect(lines).toContain(`proposal reason: ${PROPOSAL_2863.reason}`);
+    // 9 distinct report tokens and 5 commit tokens with 2 shared gives a
+    // Jaccard of 2/12, and no contiguous run longer than 1 survives the
+    // paraphrase.
+    expect(lines).toContain(
+      "match diagnostics: longest common token run 1, Jaccard 0.17, " +
+        "shared tokens: pyproject.toml, section",
+    );
+  });
+
+  it("prints every proposal field even for a null decision", () => {
+    const lines = fixDecisionLines({
+      commit: null,
+      quoteReport: null,
+      quoteCommit: null,
+      reason: "No candidate commit fixed the bug.",
+    });
+    expect(lines).toEqual([
+      "proposal commit: null",
+      "proposal quoteReport: null",
+      "proposal quoteCommit: null",
+      "proposal reason: No candidate commit fixed the bug.",
+      "match diagnostics: unavailable, a quote is missing",
+    ]);
   });
 });
 

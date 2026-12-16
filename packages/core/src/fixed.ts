@@ -4,6 +4,108 @@ import { decideStatus } from "./decideStatus.ts";
 import { quotesMatch } from "./dupes.ts";
 import type { Evidence } from "./index.ts";
 
+// Fix quotes are a report passage and a commit passage, so they legitimately
+// paraphrase each other more than two duplicate-issue quotes do. Only
+// function words of 3+ characters matter here; shorter ones are dropped by
+// the length rule.
+const FIX_STOPWORDS: ReadonlySet<string> = new Set([
+  "the",
+  "and",
+  "but",
+  "for",
+  "not",
+  "nor",
+  "yet",
+  "are",
+  "was",
+  "were",
+  "been",
+  "has",
+  "had",
+  "have",
+  "does",
+  "did",
+  "will",
+  "would",
+  "can",
+  "could",
+  "should",
+  "this",
+  "that",
+  "these",
+  "those",
+  "with",
+  "from",
+  "into",
+  "over",
+  "after",
+  "before",
+  "when",
+  "then",
+  "than",
+  "there",
+  "here",
+  "what",
+  "which",
+  "who",
+  "why",
+  "how",
+  "all",
+  "any",
+  "both",
+  "each",
+  "such",
+  "out",
+  "about",
+  "once",
+  "again",
+  "its",
+  "they",
+  "them",
+  "their",
+  "you",
+  "your",
+]);
+
+const MIN_SHARED_CONTENT_TOKENS = 2;
+
+// Identifiers such as tool.black or files.py split on dots, underscores and
+// slashes, so a report naming tool.black and a commit naming pyproject.toml
+// still meet on the word black.
+const CONTENT_TOKEN_SEPARATOR = /[^a-z0-9]+/;
+
+function contentTokens(text: string): ReadonlySet<string> {
+  const tokens = new Set<string>();
+  for (const part of text.toLowerCase().split(CONTENT_TOKEN_SEPARATOR)) {
+    if (part.length >= 3 && !FIX_STOPWORDS.has(part)) {
+      tokens.add(part);
+    }
+  }
+  return tokens;
+}
+
+/**
+ * Checks that two fix quotes describe the same fix. True when quotesMatch
+ * passes, or when the quotes share at least 2 distinct content tokens:
+ * case-insensitive, at least 3 characters, not English stopwords, with
+ * identifiers split on dots, underscores and slashes. The caller still
+ * requires both quotes to appear verbatim in the report and the commit. Pure.
+ */
+export function fixQuotesMatch(quoteReport: string, quoteCommit: string): boolean {
+  if (quotesMatch(quoteReport, quoteCommit)) {
+    return true;
+  }
+  const reportTokens = contentTokens(quoteReport);
+  const commitTokens = contentTokens(quoteCommit);
+  let shared = 0;
+  for (const token of reportTokens) {
+    if (commitTokens.has(token)) {
+      shared += 1;
+    }
+  }
+  return shared >= MIN_SHARED_CONTENT_TOKENS;
+}
+
 export const FIXED_SYSTEM_PROMPT = `You decide whether any commit from the given list fixed the bug described in the report.
 Choose at most one commit SHA from the list, or null when none of them fixed it.
 quoteReport (at least 20 characters) must be copied verbatim from the report, and quoteCommit verbatim from the commit's message or changed files, showing the same fix.
@@ -97,8 +199,8 @@ function fixEvidence(summary: string): Evidence {
  * Verified requires: the proposed SHA is one of the candidates; quoteReport
  * appears in the report text (case-sensitive, whitespace-collapsed);
  * quoteCommit appears in that commit's message-or-files text under the same
- * rule; and the two quotes match each other (quotesMatch). The label records
- * the first release tag that contained the commit at report time, or
+ * rule; and the two quotes match each other (fixQuotesMatch). The label
+ * records the first release tag that contained the commit at report time, or
  * fixed-unreleased when none did.
  */
 export function verifyFixProposal(input: VerifyFixProposalInput): FixVerification {
@@ -141,7 +243,7 @@ export function verifyFixProposal(input: VerifyFixProposalInput): FixVerificatio
       "quoteCommit does not appear in the commit's message or changed files.",
     );
   }
-  if (!quotesMatch(quoteReport, quoteCommit)) {
+  if (!fixQuotesMatch(quoteReport, quoteCommit)) {
     return unverified("quotes-do-not-match", "quotes do not match each other");
   }
   // One piece of machine support can only yield verified; the check keeps the

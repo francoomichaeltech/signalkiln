@@ -12,17 +12,19 @@ export type ClaimKind = z.output<typeof claimKindSchema>;
 // Every field is required, null instead of optional, so a model cannot omit a
 // field it did not fill in. strictObject rejects unknown keys, matching
 // additionalProperties: false in the JSON Schema below.
+// The output is bounded: at most 15 claims, short values and quotes. A report
+// with many facts cannot make the model loop and hit the token limit.
 export const claimSchema = z.strictObject({
   kind: claimKindSchema,
-  value: z.string().min(1),
+  value: z.string().min(1).max(120),
   file: z.string().nullable(),
   line: z.number().int().nullable(),
-  quote: z.string().min(1),
+  quote: z.string().min(1).max(200),
 });
 export type Claim = z.output<typeof claimSchema>;
 
 export const claimsOutputSchema = z.strictObject({
-  claims: z.array(claimSchema).max(20),
+  claims: z.array(claimSchema).max(15),
 });
 export type ClaimsOutput = z.output<typeof claimsOutputSchema>;
 
@@ -34,15 +36,15 @@ export const claimsJsonSchema: Record<string, unknown> = {
   properties: {
     claims: {
       type: "array",
-      maxItems: 20,
+      maxItems: 15,
       items: {
         type: "object",
         properties: {
           kind: { type: "string", enum: ["file", "symbol", "line", "version", "flag", "error"] },
-          value: { type: "string", minLength: 1 },
+          value: { type: "string", minLength: 1, maxLength: 120 },
           file: { type: ["string", "null"] },
           line: { type: ["integer", "null"] },
-          quote: { type: "string", minLength: 1 },
+          quote: { type: "string", minLength: 1, maxLength: 200 },
         },
         required: ["kind", "value", "file", "line", "quote"],
         additionalProperties: false,
@@ -56,6 +58,7 @@ export const claimsJsonSchema: Record<string, unknown> = {
 export const CLAIMS_SYSTEM_PROMPT = `You extract factual, checkable claims from a bug report for later verification by deterministic code.
 Extract only claims that can be checked against the repository; skip opinions, questions and requests.
 Produce one claim per fact: a sentence naming a file, a function and an error yields three claims.
+List at most 15 claims, the most specific first.
 Kinds: "file" for a file path, "symbol" for a function, class, method or constant, "line" for a line number, "version" for a version, "flag" for a command line flag, "error" for an error message.
 Copy the quote field verbatim from the report; never paraphrase, never shorten.
 Set file and line when the report locates the claim; use null when it does not.

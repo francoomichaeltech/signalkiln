@@ -10,8 +10,10 @@ import {
   normalizePath,
   normalizeSymbol,
 } from "@signalkiln/core/claims";
+import { quoteMatchDiagnostics } from "@signalkiln/core/dupes";
 import {
   FIXED_SYSTEM_PROMPT,
+  type FixProposal,
   fixProposalJsonSchema,
   fixProposalSchema,
   verifyFixProposal,
@@ -186,18 +188,55 @@ export async function resolveReportedTag(
 }
 
 /**
+ * True when the fixed check runs from --reported-tag and claim extraction is
+ * skipped entirely: the tag is given, so the report's version claim is not
+ * needed to pick the search window. Pure.
+ */
+export function shouldSkipClaimExtraction(options: SmokeOptions): boolean {
+  return options.check === "fixed" && options.reportedTag !== null;
+}
+
+/**
+ * The lines the fixed check prints for every model decision: the proposal
+ * itself and the quote-match diagnostics, so a wording mismatch can be seen
+ * instead of only the status word. Diagnostics are unavailable when a quote
+ * is missing. Pure.
+ */
+export function fixDecisionLines(proposal: FixProposal): string[] {
+  const lines = [
+    `proposal commit: ${proposal.commit ?? "null"}`,
+    `proposal quoteReport: ${proposal.quoteReport ?? "null"}`,
+    `proposal quoteCommit: ${proposal.quoteCommit ?? "null"}`,
+    `proposal reason: ${proposal.reason}`,
+  ];
+  if (proposal.quoteReport === null || proposal.quoteCommit === null) {
+    lines.push("match diagnostics: unavailable, a quote is missing");
+    return lines;
+  }
+  const diagnostics = quoteMatchDiagnostics(proposal.quoteReport, proposal.quoteCommit);
+  lines.push(
+    `match diagnostics: longest common token run ${diagnostics.longestCommonRun}, ` +
+      `Jaccard ${diagnostics.jaccard.toFixed(2)}, shared tokens: ` +
+      (diagnostics.sharedTokens.length === 0 ? "none" : diagnostics.sharedTokens.join(", ")),
+  );
+  return lines;
+}
+
+/**
  * The already-fixed check: resolve the reported version (from the report's
  * version claim, or from --reported-tag when given), find candidate fix
  * commits between that tag and the report instant, ask the model which commit
  * fixed the bug, and verify the proposal. Prints the candidates and the
- * result. Returns the process exit code.
+ * result. Returns the process exit code. Paths and symbols may both be empty
+ * (for example when claim extraction was skipped): the search then relies on
+ * the small-window rule or the message ranker alone.
  */
 async function fixedCheck(
   options: SmokeOptions,
   report: string,
   kept: ReadonlyArray<Claim>,
   client: FireworksClient,
-  claimsModel: { readonly model: string; readonly costUsd: number | null },
+  claimsModel: { readonly model: string; readonly costUsd: number | null } | null,
 ): Promise<number> {
   const search = createRepoSearch({ repoDir: options.repo });
   let resolvedTag: string;
@@ -218,10 +257,6 @@ async function fixedCheck(
     .filter((claim) => claim.kind === "symbol")
     .map((claim) => normalizeSymbol(claim.value).qualified)
     .filter((symbol) => symbol !== "");
-  if (paths.length === 0 && symbols.length === 0) {
-    console.error("No file or symbol claims in the report to search for a fix.");
-    return 1;
-  }
 
   let candidates: FoundFixCandidate[];
   try {
@@ -245,8 +280,10 @@ async function fixedCheck(
   );
   if (candidates.length === 0) {
     console.log("fix candidates: none between the reported tag and the report instant.");
-    console.log(`model: ${claimsModel.model}`);
-    console.log(`costUsd: ${claimsModel.costUsd}`);
+    if (claimsModel !== null) {
+      console.log(`model: ${claimsModel.model}`);
+      console.log(`costUsd: ${claimsModel.costUsd}`);
+    }
     return 0;
   }
   console.log(`fix candidates (${candidates.length}):`);
@@ -273,6 +310,9 @@ async function fixedCheck(
   if (!fixExtraction.ok) {
     console.error(`Fix decision failed (${fixExtraction.kind}): ${fixExtraction.message}`);
     return 1;
+  }
+  for (const line of fixDecisionLines(fixExtraction.data)) {
+    console.log(line);
   }
   const verification = verifyFixProposal({
     proposal: fixExtraction.data,
@@ -327,31 +367,47 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
   }
 
   const client = createFireworksClient({ apiKey });
-  const extraction = await client.completeJson({
-    system: CLAIMS_SYSTEM_PROMPT,
-    user: asUntrustedData("bug report", report),
-    schemaName: "claims",
-    jsonSchema: claimsJsonSchema,
-    zodSchema: claimsOutputSchema,
-    maxTokens: 512,
-  });
-  if (!extraction.ok) {
-    console.error(`Claim extraction failed (${extraction.kind}): ${extraction.message}`);
-    return 1;
-  }
-  const extracted: ClaimsOutput = extraction.data;
-  const { kept, dropped } = filterGroundedClaims(report, extracted.claims);
-  if (dropped.length > 0) {
-    console.log(`Dropped ${dropped.length} ungrounded or duplicate claims.`);
+  let kept: ReadonlyArray<Claim> = [];
+  let extractionSummary: { readonly model: string; readonly costUsd: number | null } | null = null;
+  if (shouldSkipClaimExtraction(options)) {
+    console.log("claims: skipped (reported tag given)");
+  } else {
+    const extraction = await client.completeJson({
+      system: CLAIMS_SYSTEM_PROMPT,
+      user: asUntrustedData("bug report", report),
+      schemaName: "claims",
+      jsonSchema: claimsJsonSchema,
+      zodSchema: claimsOutputSchema,
+      maxTokens: 2000,
+    });
+    if (!extraction.ok) {
+      if (extraction.kind === "truncated") {
+        console.error(
+          `Claim extraction failed (truncated): ${extraction.message} ` +
+            `Completion tokens: ${extraction.usage?.completionTokens ?? "unknown"}.`,
+        );
+      } else {
+        console.error(`Claim extraction failed (${extraction.kind}): ${extraction.message}`);
+      }
+      return 1;
+    }
+    const extracted: ClaimsOutput = extraction.data;
+    const filtered = filterGroundedClaims(report, extracted.claims);
+    if (filtered.dropped.length > 0) {
+      console.log(`Dropped ${filtered.dropped.length} ungrounded or duplicate claims.`);
+    }
+    kept = filtered.kept;
+    extractionSummary = { model: extraction.model, costUsd: extraction.usage.costUsd };
   }
 
   if (options.check === "fixed") {
-    return fixedCheck(options, report, kept, client, {
-      model: extraction.model,
-      costUsd: extraction.usage.costUsd,
-    });
+    return fixedCheck(options, report, kept, client, extractionSummary);
   }
 
+  if (extractionSummary === null) {
+    console.error("Claim extraction did not run; this is a SignalKiln bug.");
+    return 1;
+  }
   const search = createRepoSearch({ repoDir: options.repo });
   const verification = await search.verifyClaims(kept);
   console.log(`ref: ${verification.ref} (${verification.refReason})`);
@@ -363,8 +419,8 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
       )}`,
     );
   }
-  console.log(`model: ${extraction.model}`);
-  console.log(`costUsd: ${extraction.usage.costUsd}`);
+  console.log(`model: ${extractionSummary.model}`);
+  console.log(`costUsd: ${extractionSummary.costUsd}`);
   return 0;
 }
 

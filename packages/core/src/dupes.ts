@@ -280,6 +280,31 @@ export function quotesMatch(quoteNew: string, quoteCandidate: string): boolean {
   return shared / union >= MIN_TOKEN_JACCARD;
 }
 
+export interface QuoteMatchDiagnostics {
+  readonly longestCommonRun: number;
+  /** Token-set Jaccard similarity; 0 when neither quote has tokens. */
+  readonly jaccard: number;
+  readonly sharedTokens: ReadonlyArray<string>;
+}
+
+/**
+ * Reports the numbers behind quotesMatch so a smoke run can show why two
+ * quotes did or did not match. Uses the same tokenize as quotesMatch. Pure.
+ */
+export function quoteMatchDiagnostics(quoteA: string, quoteB: string): QuoteMatchDiagnostics {
+  const aTokens = tokenize(quoteA);
+  const bTokens = tokenize(quoteB);
+  const aSet = new Set(aTokens);
+  const bSet = new Set(bTokens);
+  const sharedTokens = [...aSet].filter((token) => bSet.has(token)).sort();
+  const union = new Set([...aSet, ...bSet]).size;
+  return {
+    longestCommonRun: longestCommonTokenRun(aTokens, bTokens),
+    jaccard: union === 0 ? 0 : sharedTokens.length / union,
+    sharedTokens,
+  };
+}
+
 export const duplicateProposalSchema = z.strictObject({
   duplicateOf: z.number().int().positive().nullable(),
   quoteNew: z.string().min(1).nullable(),
