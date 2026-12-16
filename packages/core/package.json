@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./claims": "./src/claims.ts",
-    "./dupes": "./src/dupes.ts"
+    "./dupes": "./src/dupes.ts",
+    "./fixed": "./src/fixed.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"
