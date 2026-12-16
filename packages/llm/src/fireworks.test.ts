@@ -64,6 +64,7 @@ describe("completeJson", () => {
       ok: true,
       data: { claims: ["parse_date fails"] },
       model: "accounts/fireworks/models/auto",
+      finishReason: "stop",
       usage: { promptTokens: 120, completionTokens: 30, costUsd: 0.00042 },
     });
     if (!result.ok) {
@@ -140,6 +141,8 @@ describe("completeJson", () => {
       ok: false,
       kind: "truncated",
       model: "accounts/fireworks/models/auto",
+      finishReason: "length",
+      usage: { promptTokens: 120, completionTokens: 30, costUsd: 0.00042 },
     });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
@@ -164,6 +167,8 @@ describe("completeJson", () => {
       ok: false,
       kind: "invalid_output",
       model: "accounts/fireworks/models/auto",
+      finishReason: "stop",
+      usage: { completionTokens: 30 },
     });
     expect(fetch).toHaveBeenCalledTimes(2);
   });

@@ -66,6 +66,8 @@ export interface CompleteJsonOk<T> {
   readonly ok: true;
   readonly data: T;
   readonly model: string;
+  /** The choice's finish_reason as reported, for example "stop". */
+  readonly finishReason: string | null;
   readonly usage: FireworksUsage;
   readonly latencyMs: number;
 }
@@ -77,6 +79,10 @@ export interface CompleteJsonError {
   readonly kind: CompleteJsonErrorKind;
   readonly message: string;
   readonly model?: string | undefined;
+  /** Present when a response envelope arrived, e.g. truncated or invalid_output. */
+  readonly finishReason?: string | null | undefined;
+  /** Present when a response envelope arrived, so token usage stays visible. */
+  readonly usage?: FireworksUsage | undefined;
 }
 
 export type CompleteJsonResult<T> = CompleteJsonOk<T> | CompleteJsonError;
@@ -123,12 +129,35 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
+interface ErrorExtras {
+  readonly model?: string;
+  readonly finishReason?: string | null;
+  readonly usage?: FireworksUsage;
+}
+
 function errorResult(
   kind: CompleteJsonErrorKind,
   message: string,
-  model?: string,
+  extras: ErrorExtras = {},
 ): CompleteJsonError {
-  return model === undefined ? { ok: false, kind, message } : { ok: false, kind, message, model };
+  return {
+    ok: false,
+    kind,
+    message,
+    ...(extras.model === undefined ? {} : { model: extras.model }),
+    ...(extras.finishReason === undefined ? {} : { finishReason: extras.finishReason }),
+    ...(extras.usage === undefined ? {} : { usage: extras.usage }),
+  };
+}
+
+type ApiResponse = z.output<typeof apiResponseSchema>;
+
+function usageFrom(envelope: ApiResponse): FireworksUsage {
+  return {
+    promptTokens: envelope.usage?.prompt_tokens ?? 0,
+    completionTokens: envelope.usage?.completion_tokens ?? 0,
+    costUsd: envelope.usage?.cost ?? null,
+  };
 }
 
 export const UNTRUSTED_DATA_DELIMITER = "=== SIGNALKILN UNTRUSTED DATA BOUNDARY ===";
@@ -256,7 +285,11 @@ export function createFireworksClient(options: FireworksClientOptions): Firework
           return errorResult(
             "truncated",
             'The model hit the token limit before finishing (finish_reason "length"). Increase maxTokens or simplify the request.',
-            envelope.model,
+            {
+              model: envelope.model,
+              finishReason: choice.finish_reason,
+              usage: usageFrom(envelope),
+            },
           );
         }
 
@@ -264,7 +297,11 @@ export function createFireworksClient(options: FireworksClientOptions): Firework
           errorResult(
             "invalid_output",
             `The model output ${detail} after two attempts. Adjust the schema or the prompt.`,
-            envelope.model,
+            {
+              model: envelope.model,
+              finishReason: choice.finish_reason,
+              usage: usageFrom(envelope),
+            },
           );
 
         const content = choice.message.content;
@@ -298,11 +335,8 @@ export function createFireworksClient(options: FireworksClientOptions): Firework
           ok: true,
           data: validated.data,
           model: envelope.model,
-          usage: {
-            promptTokens: envelope.usage?.prompt_tokens ?? 0,
-            completionTokens: envelope.usage?.completion_tokens ?? 0,
-            costUsd: envelope.usage?.cost ?? null,
-          },
+          finishReason: choice.finish_reason,
+          usage: usageFrom(envelope),
           latencyMs,
         };
       }

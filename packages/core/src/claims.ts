@@ -134,7 +134,12 @@ export interface FilteredClaims {
   readonly dropped: ReadonlyArray<DroppedClaim>;
 }
 
-function collapseWhitespace(text: string): string {
+/**
+ * Collapses whitespace runs to single spaces and trims the ends, so text can
+ * be compared across differently formatted sources. Exported because the
+ * duplicate verification in dupes.ts must apply the exact same rule.
+ */
+export function collapseWhitespace(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 

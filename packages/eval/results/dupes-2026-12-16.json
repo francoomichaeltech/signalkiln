@@ -1,0 +1,320 @@
+{
+  "date": "2026-12-16",
+  "pooled": {
+    "positives": 13,
+    "negatives": 13,
+    "originalsInCorpus": 13,
+    "recallAtK": 0.3076923076923077,
+    "flagged": 2,
+    "correct": 2,
+    "precision": 1,
+    "falsePositives": 0,
+    "models": ["deepseek-v4p1-flash-1214-ultrafast", "glm-5p3"],
+    "costUsd": 0.041644425
+  },
+  "repos": [
+    {
+      "repo": "psf/black",
+      "metrics": {
+        "positives": 13,
+        "negatives": 13,
+        "originalsInCorpus": 13,
+        "recallAtK": 0.3076923076923077,
+        "flagged": 2,
+        "correct": 2,
+        "precision": 1,
+        "falsePositives": 0,
+        "models": ["deepseek-v4p1-flash-1214-ultrafast", "glm-5p3"],
+        "costUsd": 0.041644425
+      },
+      "issues": [
+        {
+          "number": 2877,
+          "isPositive": true,
+          "groundTruth": 4171,
+          "retrieved": [496, 2750, 1654, 2547, 2863],
+          "flagged": false,
+          "flaggedDuplicateOf": null,
+          "correct": false,
+          "status": "Unverified",
+          "reason": "Model call failed (truncated): The model hit the token limit before finishing (finish_reason \"length\"). Increase maxTokens or simplify the request."
+        },
+        {
+          "number": 3306,
+          "isPositive": true,
+          "groundTruth": 1654,
+          "retrieved": [1654, 2370, 789, 3144, 3263],
+          "flagged": false,
+          "flaggedDuplicateOf": null,
+          "correct": false,
+          "status": "Unverified",
+          "reason": "Model call failed (truncated): The model hit the token limit before finishing (finish_reason \"length\"). Increase maxTokens or simplify the request."
+        },
+        {
+          "number": 3498,
+          "isPositive": true,
+          "groundTruth": 4590,
+          "retrieved": [2863, 2105, 3144, 2675, 3403],
+          "flagged": false,
+          "flaggedDuplicateOf": null,
+          "correct": false,
+          "status": "Unverified",
+          "reason": "The model proposed no duplicate."
+        },
+        {
+          "number": 3588,
+          "isPositive": true,
+          "groundTruth": 3372,
+          "retrieved": [2877, 3372, 3498, 3537, 3529],
+          "flagged": true,
+          "flaggedDuplicateOf": 3372,
+          "correct": true,
+          "status": "Verified",
+          "reason": "Both quotes appear in the cited issues and are rare in the corpus, so issue 3588 duplicates issue 3372."
+        },
+        {
+          "number": 3746,
+          "isPositive": true,
+          "groundTruth": 4151,
+          "retrieved": [2334, 1272, 3643, 3620, 2111],
+          "flagged": false,
+          "flaggedDuplicateOf": null,
+          "correct": false,
+          "status": "Unverified",
+          "reason": "The model proposed no duplicate."
+        },
+        {
+          "number": 3998,
+          "isPositive": true,
+          "groundTruth": 458,
+          "retrieved": [3713, 3665, 3616, 3623, 3682],
+          "flagged": false,
+          "flaggedDuplicateOf": null,
+          "correct": false,
+          "status": "Unverified",
+          "reason": "Model call failed (truncated): The model hit the token limit before finishing (finish_reason \"length\"). Increase maxTokens or simplify the request."
+        },
+        {
+          "number": 4230,
+          "isPositive": true,
+          "groundTruth": 4320,
+          "retrieved": [3604, 3793, 2863, 2750, 3537],
+          "flagged": false,
+          "flaggedDuplicateOf": null,
+          "correct": false,
+          "status": "Unverified",
+          "reason": "The model proposed no duplicate."
+        },
+        {
+          "number": 4519,
+          "isPositive": true,
+          "groundTruth": 3701,
+          "retrieved": [4324, 4199, 3350, 4150, 3701],
+          "flagged": false,
+          "flaggedDuplicateOf": null,
+          "correct": false,
+          "status": "Unverified",
+          "reason": "Model call failed (truncated): The model hit the token limit before finishing (finish_reason \"length\"). Increase maxTokens or simplify the request."
+        },
+        {
+          "number": 4575,
+          "isPositive": true,
+          "groundTruth": 2581,
+          "retrieved": [4231, 4523, 4262, 608, 3498],
+          "flagged": false,
+          "flaggedDuplicateOf": null,
+          "correct": false,
+          "status": "Unverified",
+          "reason": "The model proposed no duplicate."
+        },
+        {
+          "number": 4590,
+          "isPositive": true,
+          "groundTruth": 3498,
+          "retrieved": [4420, 4353, 4355, 3350, 3643],
+          "flagged": false,
+          "flaggedDuplicateOf": null,
+          "correct": false,
+          "status": "Unverified",
+          "reason": "Model call failed (truncated): The model hit the token limit before finishing (finish_reason \"length\"). Increase maxTokens or simplify the request."
+        },
+        {
+          "number": 4600,
+          "isPositive": true,
+          "groundTruth": 4588,
+          "retrieved": [4599, 2547, 3678, 4421, 4407],
+          "flagged": false,
+          "flaggedDuplicateOf": null,
+          "correct": false,
+          "status": "Unverified",
+          "reason": "The model proposed no duplicate."
+        },
+        {
+          "number": 4759,
+          "isPositive": true,
+          "groundTruth": 4757,
+          "retrieved": [4757, 4747, 4407, 3841, 4729],
+          "flagged": true,
+          "flaggedDuplicateOf": 4757,
+          "correct": true,
+          "status": "Verified",
+          "reason": "Both quotes appear in the cited issues and are rare in the corpus, so issue 4759 duplicates issue 4757."
+        },
+        {
+          "number": 4979,
+          "isPositive": true,
+          "groundTruth": 4963,
+          "retrieved": [4454, 4481, 3608, 4288, 2683],
+          "flagged": false,
+          "flaggedDuplicateOf": null,
+          "correct": false,
+          "status": "Unverified",
+          "reason": "The model proposed no duplicate."
+        },
+        {
+          "number": 5099,
+          "isPositive": false,
+          "groundTruth": null,
+          "retrieved": [4683, 4317, 3156, 4980, 5083],
+          "flagged": false,
+          "flaggedDuplicateOf": null,
+          "correct": false,
+          "status": "Unverified",
+          "reason": "Model call failed (truncated): The model hit the token limit before finishing (finish_reason \"length\"). Increase maxTokens or simplify the request."
+        },
+        {
+          "number": 4838,
+          "isPositive": false,
+          "groundTruth": null,
+          "retrieved": [2087, 3526, 3015, 4813, 4042],
+          "flagged": false,
+          "flaggedDuplicateOf": null,
+          "correct": false,
+          "status": "Unverified",
+          "reason": "The model proposed no duplicate."
+        },
+        {
+          "number": 4540,
+          "isPositive": false,
+          "groundTruth": null,
+          "retrieved": [4399, 2087, 4355, 4398, 4293],
+          "flagged": false,
+          "flaggedDuplicateOf": null,
+          "correct": false,
+          "status": "Unverified",
+          "reason": "The model proposed no duplicate."
+        },
+        {
+          "number": 4317,
+          "isPositive": false,
+          "groundTruth": null,
+          "retrieved": [4065, 3156, 2863, 3015, 4227],
+          "flagged": false,
+          "flaggedDuplicateOf": null,
+          "correct": false,
+          "status": "Unverified",
+          "reason": "Model call failed (truncated): The model hit the token limit before finishing (finish_reason \"length\"). Increase maxTokens or simplify the request."
+        },
+        {
+          "number": 4389,
+          "isPositive": false,
+          "groundTruth": null,
+          "retrieved": [3664, 3643, 3620, 4350, 4268],
+          "flagged": false,
+          "flaggedDuplicateOf": null,
+          "correct": false,
+          "status": "Unverified",
+          "reason": "Model call failed (truncated): The model hit the token limit before finishing (finish_reason \"length\"). Increase maxTokens or simplify the request."
+        },
+        {
+          "number": 4172,
+          "isPositive": false,
+          "groundTruth": null,
+          "retrieved": [2105, 2547, 2516, 3144, 2480],
+          "flagged": false,
+          "flaggedDuplicateOf": null,
+          "correct": false,
+          "status": "Unverified",
+          "reason": "The model proposed no duplicate."
+        },
+        {
+          "number": 2750,
+          "isPositive": false,
+          "groundTruth": null,
+          "retrieved": [2487, 2388, 2537, 2683, 2547],
+          "flagged": false,
+          "flaggedDuplicateOf": null,
+          "correct": false,
+          "status": "Unverified",
+          "reason": "The model proposed no duplicate."
+        },
+        {
+          "number": 5204,
+          "isPositive": false,
+          "groundTruth": null,
+          "retrieved": [3526, 4324, 4367, 2291, 4747],
+          "flagged": false,
+          "flaggedDuplicateOf": null,
+          "correct": false,
+          "status": "Unverified",
+          "reason": "The model proposed no duplicate."
+        },
+        {
+          "number": 3960,
+          "isPositive": false,
+          "groundTruth": null,
+          "retrieved": [2087, 3144, 1214, 1932, 3151],
+          "flagged": false,
+          "flaggedDuplicateOf": null,
+          "correct": false,
+          "status": "Unverified",
+          "reason": "The model proposed no duplicate."
+        },
+        {
+          "number": 4703,
+          "isPositive": false,
+          "groundTruth": null,
+          "retrieved": [4354, 2547, 3529, 4550, 4465],
+          "flagged": false,
+          "flaggedDuplicateOf": null,
+          "correct": false,
+          "status": "Unverified",
+          "reason": "The model proposed no duplicate."
+        },
+        {
+          "number": 4532,
+          "isPositive": false,
+          "groundTruth": null,
+          "retrieved": [3545, 4042, 4344, 3525, 4522],
+          "flagged": false,
+          "flaggedDuplicateOf": null,
+          "correct": false,
+          "status": "Unverified",
+          "reason": "The model proposed no duplicate."
+        },
+        {
+          "number": 4151,
+          "isPositive": false,
+          "groundTruth": null,
+          "retrieved": [2478, 2480, 2469, 2683, 3685],
+          "flagged": false,
+          "flaggedDuplicateOf": null,
+          "correct": false,
+          "status": "Unverified",
+          "reason": "The model proposed no duplicate."
+        },
+        {
+          "number": 3841,
+          "isPositive": false,
+          "groundTruth": null,
+          "retrieved": [2863, 2487, 2516, 3778, 2469],
+          "flagged": false,
+          "flaggedDuplicateOf": null,
+          "correct": false,
+          "status": "Unverified",
+          "reason": "The model proposed no duplicate."
+        }
+      ]
+    }
+  ]
+}
