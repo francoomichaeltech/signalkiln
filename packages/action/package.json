@@ -8,9 +8,15 @@
     "./untrusted": "./src/untrusted.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "claims-smoke": "tsx src/claimsSmoke.ts"
   },
   "dependencies": {
     "@signalkiln/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@signalkiln/llm": "workspace:*",
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.16"
   }
 }

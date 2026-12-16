@@ -183,6 +183,11 @@ export function filterGroundedClaims(report: string, claims: ReadonlyArray<Claim
 export interface ClaimLocation {
   readonly path: string;
   readonly line: number | null;
+  /**
+   * How the match was classified, when the check distinguishes definitions
+   * from references. Absent when the check makes no distinction.
+   */
+  readonly role?: "definition" | "reference" | undefined;
 }
 
 export type ClaimCheckResult =
