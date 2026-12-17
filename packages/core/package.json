@@ -11,7 +11,8 @@
     "./reportTags": "./src/reportTags.ts",
     "./card": "./src/card.ts",
     "./cardMarkdown": "./src/cardMarkdown.ts",
-    "./integrity": "./src/integrity.ts"
+    "./integrity": "./src/integrity.ts",
+    "./repro": "./src/repro.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

@@ -8,13 +8,15 @@
     "./untrusted": "./src/untrusted.ts",
     "./fixSearch": "./src/fixSearch.ts",
     "./github": "./src/github/card.ts",
-    "./integrity": "./src/untrusted/prIntegrity.ts"
+    "./integrity": "./src/untrusted/prIntegrity.ts",
+    "./repro": "./src/untrusted/repro.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "claims-smoke": "tsx src/claimsSmoke.ts",
     "card-smoke": "tsx src/cardSmoke.ts",
-    "integrity-smoke": "tsx src/integritySmoke.ts"
+    "integrity-smoke": "tsx src/integritySmoke.ts",
+    "repro-smoke": "tsx src/reproSmoke.ts"
   },
   "dependencies": {
     "@actions/core": "1.11.1",

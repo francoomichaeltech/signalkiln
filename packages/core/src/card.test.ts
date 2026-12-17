@@ -549,4 +549,31 @@ describe("buildEvidenceCard", () => {
     expect(evidence.map((entry) => entry.text).join(" ")).toContain("1 content word");
     expect(card.labels).not.toContain("likely-fixed:");
   });
+
+  it("adds a Reproduction row and verified-repro label from the reproduction status", () => {
+    const card = buildEvidenceCard(
+      input({
+        reproduction: {
+          ran: true,
+          reason: "reproduces on reported tag, not on HEAD",
+          status: "verified",
+          label: "verified-repro",
+          reportedTag: "26.10.1",
+          headSha: "7d21b9b123456",
+          reportedLastLine: "BUG_PRESENT",
+          headLastLine: "BUG_ABSENT",
+        },
+      }),
+    );
+    expect(card.checks.find((check) => check.id === "reproduction")).toMatchObject({
+      status: "verified",
+    });
+    expect(card.labels).toContain("verified-repro");
+    expect(card.checks.find((check) => check.id === "reproduction")?.evidence[0]?.text).toContain(
+      "reported tag 26.10.1",
+    );
+    expect(card.checks.find((check) => check.id === "reproduction")?.evidence[0]?.text).toContain(
+      "HEAD 7d21b9",
+    );
+  });
 });

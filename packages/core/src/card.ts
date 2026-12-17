@@ -113,11 +113,23 @@ export interface DuplicateCheckInput {
   readonly costUsd: number | null;
 }
 
+export interface ReproductionCheckInput {
+  readonly ran: boolean;
+  readonly reason: string | null;
+  readonly status: CheckStatus;
+  readonly label: "verified-repro" | null;
+  readonly reportedTag?: string | null | undefined;
+  readonly headSha?: string | null | undefined;
+  readonly reportedLastLine?: string | null | undefined;
+  readonly headLastLine?: string | null | undefined;
+}
+
 export interface BuildEvidenceCardInput {
   readonly item: EvidenceCardItem;
   readonly claims: ClaimsCheckInput;
   readonly fixed: FixedCheckInput;
   readonly duplicate: DuplicateCheckInput;
+  readonly reproduction?: ReproductionCheckInput | undefined;
 }
 
 /**
@@ -398,6 +410,8 @@ export function buildEvidenceCard(input: BuildEvidenceCardInput): EvidenceCard {
     input.claims.ran && input.claims.claims.length > 0 && claimsVerifiedCount === 0;
   const fixedVerified = input.fixed.ran && input.fixed.verified;
   const duplicateVerified = input.duplicate.ran && input.duplicate.verified;
+  const reproductionVerified =
+    input.reproduction?.ran === true && input.reproduction.status === "verified";
 
   const labels: string[] = [];
   // Every label requires the specific check result that proves it.
@@ -416,6 +430,9 @@ export function buildEvidenceCard(input: BuildEvidenceCardInput): EvidenceCard {
   // duplicate-candidate: a verified duplicate proposal.
   if (duplicateVerified) {
     labels.push("duplicate-candidate");
+  }
+  if (reproductionVerified && input.reproduction?.label === "verified-repro") {
+    labels.push("verified-repro");
   }
   // verified-repro stays unassigned until a reproduction check exists, and
   // weakened-tests until a tests check exists; a verified claim check or fix
@@ -461,6 +478,44 @@ export function buildEvidenceCard(input: BuildEvidenceCardInput): EvidenceCard {
         servedModel: input.duplicate.servedModel,
         costUsd: input.duplicate.costUsd,
       },
+      ...(input.reproduction === undefined
+        ? []
+        : [
+            {
+              id: "reproduction",
+              title: "Reproduction",
+              status: input.reproduction.status,
+              statusDetail: null,
+              evidence: [
+                {
+                  text: [
+                    input.reproduction.reportedTag === null ||
+                    input.reproduction.reportedTag === undefined
+                      ? null
+                      : `reported tag ${input.reproduction.reportedTag}`,
+                    input.reproduction.headSha === null || input.reproduction.headSha === undefined
+                      ? null
+                      : `HEAD ${input.reproduction.headSha.slice(0, 7)}`,
+                    input.reproduction.reportedLastLine === null ||
+                    input.reproduction.reportedLastLine === undefined
+                      ? null
+                      : `reported last line ${input.reproduction.reportedLastLine}`,
+                    input.reproduction.headLastLine === null ||
+                    input.reproduction.headLastLine === undefined
+                      ? null
+                      : `HEAD last line ${input.reproduction.headLastLine}`,
+                    input.reproduction.reason ?? "The reproduction check did not run.",
+                  ]
+                    .filter((text): text is string => text !== null)
+                    .join("; "),
+                  quote: null,
+                  link: null,
+                },
+              ],
+              servedModel: null,
+              costUsd: null,
+            },
+          ]),
     ],
     summary: buildSummary(input),
     labels,
