@@ -69,11 +69,19 @@ export function resolveFallbackReportedTag(
   const eligible = tags.filter((tag) => Date.parse(tag.createdAt) < reportEpoch);
   const latest = newest(eligible);
   if (latest !== null) {
+    const older = [...eligible]
+      .filter((tag) => tag.name !== latest.name)
+      .sort(
+        (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.name.localeCompare(a.name),
+      )[0];
+    if (older === undefined) {
+      return null;
+    }
     return {
-      tag: latest.name,
+      tag: older.name,
       source:
-        `no version in the report; searched from the latest release ${latest.name}, ` +
-        "so only fixes not yet released can be found",
+        `no version in the report; searched from ${older.name}, ` +
+        `the release before the latest (${latest.name})`,
       assumed: true,
       kind: "latest-release",
     };

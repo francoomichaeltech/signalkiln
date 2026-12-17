@@ -33,16 +33,18 @@ describe("resolveFallbackReportedTag", () => {
     });
   });
 
-  it("assumes the newest release before the report time when no version is named", () => {
+  it("assumes the release before the latest release before the report time", () => {
     const resolved = resolveFallbackReportedTag(
       "The formatter crashes",
-      tags,
-      "2022-06-01T00:00:00Z",
+      [...tags, { name: "v3.0.0", createdAt: "2024-01-01T00:00:00Z" }],
+      "2024-06-01T00:00:00Z",
     );
     expect(resolved).toMatchObject({
-      tag: "v1.0.0",
+      tag: "v2.0.0",
       assumed: true,
       kind: "latest-release",
+      source:
+        "no version in the report; searched from v2.0.0, the release before the latest (v3.0.0)",
     });
   });
 });

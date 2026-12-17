@@ -44303,6 +44303,9 @@ function claimEvidence(input2) {
   if (!input2.ran) {
     return [{ text: input2.reason ?? "The claim check did not run.", quote: null, link: null }];
   }
+  if (input2.claims.length === 0) {
+    return [{ text: "no checkable claims in the report", quote: null, link: null }];
+  }
   const entries = [];
   const uncheckable = [];
   for (const claim2 of input2.claims) {
@@ -44332,6 +44335,13 @@ function fixedEvidence(input2) {
   if (input2.reportedTagSource !== null && input2.reportedTagSource !== void 0) {
     entries.push({
       text: input2.reportedTagSource,
+      quote: null,
+      link: null
+    });
+  }
+  if (input2.reportedTagAssumed === true) {
+    entries.push({
+      text: "The reporter's version is unknown.",
       quote: null,
       link: null
     });
@@ -44433,6 +44443,7 @@ function buildSummary(input2) {
   return `${first}. ${second}.`;
 }
 var ASK_BACK = "Can you share the exact command you ran and its complete output, so the claims can be checked against the code?";
+var ASK_BACK_VERSION = "Which version of the software were you running when you reported this issue?";
 function buildEvidenceCard(input2) {
   const claimsStatus = claimsCheckStatus(input2.claims);
   const claimsVerifiedCount = countByStatus(input2.claims.claims, "verified");
@@ -44446,7 +44457,7 @@ function buildEvidenceCard(input2) {
   }
   if (fixedVerified && input2.fixed.commit !== null) {
     labels.push(
-      input2.fixed.reportedTagAssumed === true || input2.fixed.releaseTag === null ? "fixed-unreleased" : `likely-fixed:${input2.fixed.releaseTag}`
+      input2.fixed.releaseTag === null ? "fixed-unreleased" : `likely-fixed:${input2.fixed.releaseTag}`
     );
   }
   if (duplicateVerified) {
@@ -44490,7 +44501,7 @@ function buildEvidenceCard(input2) {
     ],
     summary: buildSummary(input2),
     labels,
-    askBack: labels.includes("needs-evidence") || !input2.claims.ran ? ASK_BACK : null
+    askBack: input2.fixed.reportedTagAssumed === true ? ASK_BACK_VERSION : labels.includes("needs-evidence") || !input2.claims.ran ? ASK_BACK : null
   };
 }
 
@@ -65064,9 +65075,15 @@ function resolveFallbackReportedTag(report, tags, reportedAt) {
   const eligible = tags.filter((tag) => Date.parse(tag.createdAt) < reportEpoch);
   const latest = newest(eligible);
   if (latest !== null) {
+    const older = [...eligible].filter((tag) => tag.name !== latest.name).sort(
+      (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.name.localeCompare(a.name)
+    )[0];
+    if (older === void 0) {
+      return null;
+    }
     return {
-      tag: latest.name,
-      source: `no version in the report; searched from the latest release ${latest.name}, so only fixes not yet released can be found`,
+      tag: older.name,
+      source: `no version in the report; searched from ${older.name}, the release before the latest (${latest.name})`,
       assumed: true,
       kind: "latest-release"
     };
@@ -66414,7 +66431,7 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
     reason: fallbackEvidence,
     verified: true,
     commit: extraction.data.commit,
-    releaseTag: reportedTagAssumed ? null : candidates.find((candidate) => candidate.sha === extraction.data.commit)?.releaseTag ?? null,
+    releaseTag: candidates.find((candidate) => candidate.sha === extraction.data.commit)?.releaseTag ?? null,
     servedModel: extraction.model,
     costUsd: extraction.usage.costUsd,
     reportedTag: resolvedTag,

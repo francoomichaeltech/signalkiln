@@ -32,6 +32,7 @@ function throwingLlm(): LlmClient {
 describe("trusted run", () => {
   it("resolves tag order a, b, c and d", async () => {
     const tags = [
+      { name: "v0.9.0", createdAt: "2021-01-01T00:00:00Z" },
       { name: "v1.0.0", createdAt: "2022-01-01T00:00:00Z" },
       { name: "v2.0.0", createdAt: "2023-01-01T00:00:00Z" },
     ];
@@ -83,7 +84,7 @@ describe("trusted run", () => {
       "2022-06-01T00:00:00Z",
       [],
     );
-    expect(assumed?.tag).toBe("v1.0.0");
+    expect(assumed?.tag).toBe("v0.9.0");
     expect(assumed?.assumed).toBe(true);
   });
   it("retries claim extraction once with a 3,000-character report", async () => {

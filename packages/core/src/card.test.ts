@@ -455,28 +455,46 @@ describe("buildEvidenceCard", () => {
     expect(card.askBack).not.toContain("version");
   });
 
-  it("keeps an assumed latest-release fix Unverified and never labels it likely-fixed", () => {
+  it("asks for the unknown reporter version when case d is assumed", () => {
     const card = buildEvidenceCard(
       input({
         fixed: fixedInput({
           ran: true,
           verified: false,
-          reason: "No fix candidates were found after the assumed latest release.",
+          reason: "No fix candidates were found after the assumed release.",
           commit: null,
           releaseTag: null,
           reportedTag: "v2.0.0",
           reportedTagSource:
-            "no version in the report; searched from the latest release v2.0.0, so only fixes not yet released can be found",
+            "no version in the report; searched from v2.0.0, the release before the latest (v3.0.0)",
           reportedTagAssumed: true,
         }),
       }),
     );
     const fixed = card.checks.find((check) => check.id === "already-fixed");
     expect(fixed?.status).toBe("unverified");
-    expect(card.labels).not.toContain("likely-fixed:v2.0.0");
+    expect(card.askBack).toContain("Which version");
   });
 
-  it("only assigns fixed-unreleased for an assumed latest-release fix", () => {
+  it("assigns likely-fixed to a fix contained in a latest release for case d", () => {
+    const card = buildEvidenceCard(
+      input({
+        fixed: fixedInput({
+          ran: true,
+          verified: true,
+          reason: "fixed in release",
+          commit: "1234567890abcdef",
+          releaseTag: "v3.0.0",
+          reportedTag: "v2.0.0",
+          reportedTagAssumed: true,
+        }),
+      }),
+    );
+    expect(card.labels).toContain("likely-fixed:v3.0.0");
+    expect(card.askBack).toContain("Which version");
+  });
+
+  it("assigns fixed-unreleased when case d has no release containment", () => {
     const card = buildEvidenceCard(
       input({
         fixed: fixedInput({
@@ -492,5 +510,21 @@ describe("buildEvidenceCard", () => {
     );
     expect(card.labels).toContain("fixed-unreleased");
     expect(card.labels.some((label) => label.startsWith("likely-fixed:"))).toBe(false);
+  });
+
+  it("states that zero extracted claims are no checkable claims", () => {
+    const card = buildEvidenceCard(
+      input({
+        claims: claimsInput({
+          ran: true,
+          reason: null,
+          claims: [],
+        }),
+      }),
+    );
+    const claims = card.checks.find((check) => check.id === "claims");
+    expect(claims?.evidence.map((entry) => entry.text)).toContain(
+      "no checkable claims in the report",
+    );
   });
 });

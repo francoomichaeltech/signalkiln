@@ -407,10 +407,8 @@ async function runFixedCheck(
     reason: fallbackEvidence,
     verified: true,
     commit: extraction.data.commit,
-    releaseTag: reportedTagAssumed
-      ? null
-      : (candidates.find((candidate) => candidate.sha === extraction.data.commit)?.releaseTag ??
-        null),
+    releaseTag:
+      candidates.find((candidate) => candidate.sha === extraction.data.commit)?.releaseTag ?? null,
     servedModel: extraction.model,
     costUsd: extraction.usage.costUsd,
     reportedTag: resolvedTag,

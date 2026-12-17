@@ -177,6 +177,9 @@ function claimEvidence(input: ClaimsCheckInput): ReadonlyArray<EvidenceCardEvide
   if (!input.ran) {
     return [{ text: input.reason ?? "The claim check did not run.", quote: null, link: null }];
   }
+  if (input.claims.length === 0) {
+    return [{ text: "no checkable claims in the report", quote: null, link: null }];
+  }
   const entries: EvidenceCardEvidence[] = [];
   const uncheckable: CardClaimInput[] = [];
   for (const claim of input.claims) {
@@ -210,6 +213,13 @@ function fixedEvidence(input: FixedCheckInput): ReadonlyArray<EvidenceCardEviden
   if (input.reportedTagSource !== null && input.reportedTagSource !== undefined) {
     entries.push({
       text: input.reportedTagSource,
+      quote: null,
+      link: null,
+    });
+  }
+  if (input.reportedTagAssumed === true) {
+    entries.push({
+      text: "The reporter's version is unknown.",
       quote: null,
       link: null,
     });
@@ -343,6 +353,8 @@ function buildSummary(input: BuildEvidenceCardInput): string {
 
 const ASK_BACK =
   "Can you share the exact command you ran and its complete output, so the claims can be checked against the code?";
+const ASK_BACK_VERSION =
+  "Which version of the software were you running when you reported this issue?";
 
 /**
  * Builds the Evidence Card from the results of the claim, already-fixed and
@@ -369,7 +381,7 @@ export function buildEvidenceCard(input: BuildEvidenceCardInput): EvidenceCard {
   // likely-fixed:<tag> or fixed-unreleased: a verified fix proposal.
   if (fixedVerified && input.fixed.commit !== null) {
     labels.push(
-      input.fixed.reportedTagAssumed === true || input.fixed.releaseTag === null
+      input.fixed.releaseTag === null
         ? "fixed-unreleased"
         : `likely-fixed:${input.fixed.releaseTag}`,
     );
@@ -425,6 +437,11 @@ export function buildEvidenceCard(input: BuildEvidenceCardInput): EvidenceCard {
     ],
     summary: buildSummary(input),
     labels,
-    askBack: labels.includes("needs-evidence") || !input.claims.ran ? ASK_BACK : null,
+    askBack:
+      input.fixed.reportedTagAssumed === true
+        ? ASK_BACK_VERSION
+        : labels.includes("needs-evidence") || !input.claims.ran
+          ? ASK_BACK
+          : null,
   };
 }
