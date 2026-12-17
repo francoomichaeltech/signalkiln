@@ -148,6 +148,28 @@ per call.
 | kimi-k3p1-pro-ultrafast            | 8     | 0.287            |
 | Total                              | 50    | 0.493            |
 
+### Second run (2026-12-17)
+
+This run used the same sample of 25 issues and seed 42, and the same candidate
+search and model settings. The fix-quote rule changed to match conservative word
+variants after stripping suffixes `ing`, `ed`, `es`, or `s`, and after removing a
+leading `re`.
+
+| Run        | Flags |     Precision |        Recall | Label correctness | False flags | Truncated calls |      Cost |
+| ---------- | ----: | ------------: | ------------: | ----------------: | ----------: | --------------: | --------: |
+| 2026-12-16 |    15 | 0.933 (14/15) | 0.560 (14/25) |             14/14 |           1 |               3 | 0.493 USD |
+| 2026-12-17 |    15 | 0.933 (14/15) | 0.560 (14/25) |             14/14 |           1 |               2 | 0.227 USD |
+
+The rule did not change precision or recall on this sample. It was added after a live
+miss on psf/black issue 2424, so psf/black 2424 is not independent evidence for the
+change.
+
+Misses on positives in the second run, by reason code:
+
+- model-error (truncated at maxTokens 1000): #4980, #4288.
+- quotes-do-not-match: #4762, #1654, #5209, #4465, #5379, #4944, #4950.
+- no-commit: #3855, #4588.
+
 ### Misses on positives
 
 Eleven positives were not verified, with their reason codes:
