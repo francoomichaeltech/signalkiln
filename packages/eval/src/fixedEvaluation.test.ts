@@ -1,5 +1,6 @@
 import type { IssueRecord } from "@signalkiln/replay";
 import { describe, expect, it } from "vitest";
+import { formatTotalCost } from "./evaluation.ts";
 import {
   type FixIssueFacts,
   type FixItemOutcome,
@@ -198,6 +199,7 @@ describe("summarizeFixOutcomes", () => {
         correct: true,
         labelCorrect: true,
         windowSize: 1,
+        reasonCode: "verified",
         costUsd: 0.01,
       }),
       // Positive, candidate hit but nothing flagged: a recall miss.
@@ -211,6 +213,7 @@ describe("summarizeFixOutcomes", () => {
         flaggedCommit: "b".repeat(40),
         flaggedLabel: "fixed-unreleased",
         windowSize: 3,
+        reasonCode: "verified",
       }),
       // Positive, flagged with the merge commit but the wrong label.
       outcome({
@@ -221,10 +224,11 @@ describe("summarizeFixOutcomes", () => {
         correct: true,
         labelCorrect: false,
         windowSize: 10,
+        reasonCode: "verified",
       }),
       // Negative, correctly unflagged.
       outcome({ number: 5, role: "negative", expectedLabel: null, correct: true, windowSize: 20 }),
-      // Negative, flagged: a false flag.
+      // Negative, flagged: a false flag, from a call that failed truncated.
       outcome({
         number: 6,
         role: "negative",
@@ -234,6 +238,7 @@ describe("summarizeFixOutcomes", () => {
         flaggedCommit: "c".repeat(40),
         flaggedLabel: "fixed-unreleased",
         windowSize: 30,
+        reasonCode: "model-error",
         modelError: "truncated",
         completionTokens: 1000,
         maxTokens: 1000,
@@ -260,7 +265,11 @@ describe("summarizeFixOutcomes", () => {
       { number: 6, completionTokens: 1000, maxTokens: 1000 },
     ]);
     expect(metrics.models).toEqual(["m1"]);
+    // Four outcomes reached the model; only the first response carried a cost,
+    // so the sum is partial and is reported with its counts.
     expect(metrics.costUsd).toBe(0.01);
+    expect(metrics.costReportedCalls).toBe(1);
+    expect(metrics.totalCalls).toBe(4);
   });
 
   it("reports null precision when nothing was flagged and zero-safe windows", () => {
@@ -270,6 +279,39 @@ describe("summarizeFixOutcomes", () => {
     expect(metrics.windowMedian).toBe(0);
     expect(metrics.windowMax).toBe(0);
     expect(metrics.recall).toBe(0);
+    expect(metrics.costUsd).toBeNull();
+    expect(metrics.costReportedCalls).toBe(0);
+    expect(metrics.totalCalls).toBe(0);
+  });
+
+  it("keeps the cost null when no call reported one, and never counts no-model runs", () => {
+    const metrics = summarizeFixOutcomes([
+      outcome({ number: 1, reasonCode: "model-error", modelError: "unavailable" }),
+      outcome({ number: 1, role: "negative", expectedLabel: null, correct: true }),
+    ]);
+    expect(metrics.costUsd).toBeNull();
+    expect(metrics.costReportedCalls).toBe(0);
+    // Only the failed call counts; the no-model negative does not.
+    expect(metrics.totalCalls).toBe(1);
+    expect(formatTotalCost(metrics)).toBe("cost not reported (0 of 1 calls reported a cost)");
+  });
+
+  it("reports the full sum plainly when every call reported a cost", () => {
+    const metrics = summarizeFixOutcomes([
+      outcome({ number: 1, reasonCode: "verified", costUsd: 0.01 }),
+      outcome({
+        number: 1,
+        role: "negative",
+        expectedLabel: null,
+        correct: true,
+        reasonCode: "no-commit",
+        costUsd: 0.02,
+      }),
+    ]);
+    expect(metrics.costUsd).toBe(0.03);
+    expect(metrics.costReportedCalls).toBe(2);
+    expect(metrics.totalCalls).toBe(2);
+    expect(formatTotalCost(metrics)).toBe("0.03");
   });
 });
 
@@ -311,6 +353,26 @@ describe("toFixedMetadata and rescoreFixedMetadata", () => {
     const saved = fixedMetadataSchema.parse(JSON.parse(JSON.stringify(metadata)));
     const rescored = rescoreFixedMetadata(saved);
     expect(rescored.metrics).toEqual(metadata.metrics);
+  });
+
+  it("writes the cost call counts into the results JSON", () => {
+    const metadata = toFixedMetadata("2026-12-17", "model", "owner/name", 25, 42, [
+      outcome({ number: 1, reasonCode: "verified", costUsd: 0.02 }),
+      outcome({
+        number: 1,
+        role: "negative",
+        expectedLabel: null,
+        correct: true,
+        reasonCode: "no-commit",
+      }),
+    ]);
+    // One of two calls reported a cost: the sum is partial and the JSON says so
+    // with the counts, never as a full total.
+    expect(metadata.metrics.costUsd).toBe(0.02);
+    expect(metadata.metrics.costReportedCalls).toBe(1);
+    expect(metadata.metrics.totalCalls).toBe(2);
+    expect(JSON.stringify(metadata)).toContain('"costReportedCalls":1');
+    expect(JSON.stringify(metadata)).toContain('"totalCalls":2');
   });
 });
 

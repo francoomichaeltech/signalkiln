@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   asUntrustedData,
   createFireworksClient,
+  createLlmClient,
   type FireworksFetch,
   type FireworksFetchResponse,
   UNTRUSTED_DATA_DELIMITER,
@@ -185,6 +186,92 @@ describe("completeJson", () => {
       usage: { completionTokens: 30 },
     });
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("createLlmClient", () => {
+  const bodyWith = (usage?: Record<string, unknown>) => ({
+    model: "served-model",
+    choices: [{ message: { content: '{"claims":["ok"]}' }, finish_reason: "stop" }],
+    ...(usage === undefined ? {} : { usage }),
+  });
+
+  it("uses the custom base URL and model and carries the key in the authorization header", async () => {
+    const fetch = vi.fn<FireworksFetch>().mockResolvedValue(jsonResponse(200, bodyWith()));
+    const client = createLlmClient({
+      baseUrl: "https://llm.example/v1/",
+      apiKey: "custom-key",
+      model: "custom-model",
+      fetch,
+      retryDelayMs: 0,
+    });
+    const result = await client.completeJson(REQUEST);
+    expect(result).toMatchObject({ ok: true, data: { claims: ["ok"] } });
+    const call = fetch.mock.calls[0];
+    // The trailing slash of the base URL is not doubled.
+    expect(call?.[0]).toBe("https://llm.example/v1/chat/completions");
+    expect(call?.[1].headers.authorization).toBe("Bearer custom-key");
+    const sentBody = JSON.parse(call?.[1].body ?? "{}");
+    expect(sentBody.model).toBe("custom-model");
+    // json_schema stays the default response format.
+    expect(sentBody.response_format).toEqual({
+      type: "json_schema",
+      json_schema: { name: "claims", strict: true, schema: { type: "object" } },
+    });
+  });
+
+  it("reports costUsd as null when the provider returns no usage.cost", async () => {
+    const fetch = vi
+      .fn<FireworksFetch>()
+      .mockResolvedValue(jsonResponse(200, bodyWith({ prompt_tokens: 10, completion_tokens: 5 })));
+    const client = createLlmClient({
+      baseUrl: "https://llm.example/v1",
+      apiKey: "k",
+      model: "m",
+      fetch,
+      retryDelayMs: 0,
+    });
+    const result = await client.completeJson(REQUEST);
+    expect(result).toMatchObject({
+      ok: true,
+      usage: { promptTokens: 10, completionTokens: 5, costUsd: null },
+    });
+  });
+
+  it("sends response_format json_object in json_object mode and still validates with Zod", async () => {
+    const fetch = vi.fn<FireworksFetch>().mockResolvedValue(jsonResponse(200, bodyWith()));
+    const client = createLlmClient({
+      baseUrl: "https://llm.example/v1",
+      apiKey: "k",
+      model: "m",
+      responseFormat: "json_object",
+      fetch,
+      retryDelayMs: 0,
+    });
+    const result = await client.completeJson(REQUEST);
+    expect(result).toMatchObject({ ok: true, data: { claims: ["ok"] } });
+    const sentBody = JSON.parse(fetch.mock.calls[0]?.[1].body ?? "{}");
+    expect(sentBody.response_format).toEqual({ type: "json_object" });
+    // The schema is not sent, so the system prompt asks for a JSON object.
+    expect(sentBody.messages[0].content).toContain("JSON object");
+
+    // Zod validation still applies: a valid JSON object of the wrong shape fails.
+    const wrongShape = vi.fn<FireworksFetch>().mockResolvedValue(
+      jsonResponse(200, {
+        model: "served-model",
+        choices: [{ message: { content: '{"claims":"not a list"}' }, finish_reason: "stop" }],
+      }),
+    );
+    const rejected = await createLlmClient({
+      baseUrl: "https://llm.example/v1",
+      apiKey: "k",
+      model: "m",
+      responseFormat: "json_object",
+      fetch: wrongShape,
+      retryDelayMs: 0,
+    }).completeJson(REQUEST);
+    expect(rejected).toMatchObject({ ok: false, kind: "invalid_output" });
+    expect(wrongShape).toHaveBeenCalledTimes(2);
   });
 });
 

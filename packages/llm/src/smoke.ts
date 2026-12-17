@@ -4,25 +4,32 @@ import {
   claimsJsonSchema,
   claimsOutputSchema,
 } from "@signalkiln/core/claims";
-import { asUntrustedData, type CompleteJsonResult, createFireworksClient } from "./fireworks.ts";
+import {
+  asUntrustedData,
+  type CompleteJsonResult,
+  createLlmClient,
+  type LlmConfig,
+  resolveLlmConfig,
+} from "./fireworks.ts";
 
 const BUG_REPORT =
   "In v3.2, calling parse_date() in utils/dates.py raises ValueError: invalid format.";
 
 /**
- * Manual smoke test for the Fireworks client using the core claims schema and
- * prompt. Not run in CI. Requires FIREWORKS_API_KEY; the key is never printed.
+ * Manual smoke test for the model client using the core claims schema and
+ * prompt. Not run in CI. The provider is configured with the SIGNALKILN_LLM_*
+ * variables (FIREWORKS_API_KEY falls back to the Fireworks default); the key
+ * is never printed.
  */
 async function main(): Promise<number> {
-  const apiKey = process.env.FIREWORKS_API_KEY;
-  if (apiKey === undefined || apiKey === "") {
-    console.error(
-      "FIREWORKS_API_KEY is not set. Export it, for example: export FIREWORKS_API_KEY=fw_your_key, " +
-        "then run pnpm --filter @signalkiln/llm smoke again.",
-    );
+  let config: LlmConfig;
+  try {
+    config = resolveLlmConfig(process.env);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
     return 1;
   }
-  const client = createFireworksClient({ apiKey });
+  const client = createLlmClient(config);
   const result: CompleteJsonResult<ClaimsOutput> = await client.completeJson({
     system: CLAIMS_SYSTEM_PROMPT,
     user: asUntrustedData("bug report", BUG_REPORT),
@@ -37,7 +44,7 @@ async function main(): Promise<number> {
     return 1;
   }
   console.log(`model: ${result.model}`);
-  console.log(`costUsd: ${result.usage.costUsd}`);
+  console.log(`costUsd: ${result.usage.costUsd ?? "cost not reported"}`);
   console.log(`latencyMs: ${result.latencyMs}`);
   console.log(`claims: ${result.data.claims.length}`);
   for (const claim of result.data.claims) {

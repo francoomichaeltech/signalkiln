@@ -1,4 +1,3 @@
-import { collapseWhitespace } from "@signalkiln/core/claims";
 import type { IssueRecord } from "@signalkiln/replay";
 import { z } from "zod";
 import type { RetrievalMode } from "./retrieval.ts";
@@ -94,28 +93,6 @@ export function selectEvalItems(records: ReadonlyArray<IssueRecord>, seed: numbe
     originalsInCorpus,
     reciprocalPairsDropped,
     negatives: shuffled.slice(0, eligible.length),
-  };
-}
-
-/**
- * Builds the corpus quote-share function used by verifyDuplicateProposal: the
- * fraction of corpus documents whose collapsed text contains the quote, under
- * the same whitespace-collapsed, case-sensitive rule. Pure.
- */
-export function createQuoteShare(
-  documents: ReadonlyArray<{ readonly title: string; readonly body: string }>,
-): (quote: string) => number {
-  const texts = documents.map((doc) => collapseWhitespace(`${doc.title}\n${doc.body}`));
-  return (quote: string): number => {
-    const collapsed = collapseWhitespace(quote);
-    if (collapsed === "") {
-      return 1;
-    }
-    if (texts.length === 0) {
-      return 0;
-    }
-    const containing = texts.filter((text) => text.includes(collapsed)).length;
-    return containing / texts.length;
   };
 }
 
@@ -339,7 +316,12 @@ export interface RepoMetrics {
   readonly truncatedCalls: ReadonlyArray<TruncatedCall>;
   readonly noProposal: number;
   readonly models: ReadonlyArray<string>;
-  readonly costUsd: number;
+  /** Sum of the costs the provider reported; null when no call reported one. */
+  readonly costUsd: number | null;
+  /** Model calls whose response included a cost. */
+  readonly costReportedCalls: number;
+  /** Model calls attempted, including failed ones. */
+  readonly totalCalls: number;
 }
 
 function isStrictCorrect(outcome: ItemOutcome): boolean {
@@ -363,6 +345,63 @@ function isString(value: string | null): value is string {
 
 function uniqueModels(outcomes: ReadonlyArray<ItemOutcome>): ReadonlyArray<string> {
   return [...new Set(outcomes.map((outcome) => outcome.model).filter(isString))].sort();
+}
+
+/**
+ * Sums the costs the provider reported across outcomes, with how many calls
+ * were made and how many reported a cost. Null when no call reported a cost,
+ * so output can say "cost not reported" instead of a misleading zero; a sum
+ * over only some calls is never presented as the full total without its
+ * counts. Prices are never estimated. A call is an outcome that reached the
+ * model: everything except the no-model and no-candidates outcomes. Pure.
+ */
+export function summarizeCosts(
+  outcomes: ReadonlyArray<{
+    readonly costUsd: number | null;
+    readonly reasonCode: string;
+  }>,
+): {
+  readonly costUsd: number | null;
+  readonly costReportedCalls: number;
+  readonly totalCalls: number;
+} {
+  const reported = outcomes.filter(
+    (outcome): outcome is { readonly costUsd: number; readonly reasonCode: string } =>
+      outcome.costUsd !== null,
+  );
+  const totalCalls = outcomes.filter(
+    (outcome) => outcome.reasonCode !== "no-model" && outcome.reasonCode !== "no-candidates",
+  ).length;
+  if (reported.length === 0) {
+    return { costUsd: null, costReportedCalls: 0, totalCalls };
+  }
+  return {
+    costUsd: reported.reduce((sum, outcome) => sum + outcome.costUsd, 0),
+    costReportedCalls: reported.length,
+    totalCalls,
+  };
+}
+
+/**
+ * Renders the total cost for the console: the plain sum when every call
+ * reported one, the sum with "N of M calls reported a cost" when only some
+ * did, and "cost not reported" (with the counts when any call was made) when
+ * none did. A partial sum is never presented as the full total. Pure.
+ */
+export function formatTotalCost(summary: {
+  readonly costUsd: number | null;
+  readonly costReportedCalls: number;
+  readonly totalCalls: number;
+}): string {
+  if (summary.costUsd === null) {
+    return summary.totalCalls === 0
+      ? "cost not reported"
+      : `cost not reported (0 of ${summary.totalCalls} calls reported a cost)`;
+  }
+  if (summary.costReportedCalls < summary.totalCalls) {
+    return `${summary.costUsd} (${summary.costReportedCalls} of ${summary.totalCalls} calls reported a cost)`;
+  }
+  return `${summary.costUsd}`;
 }
 
 function recallAt(
@@ -445,7 +484,7 @@ export function summarizeOutcomes(
       .sort((a, b) => a.number - b.number),
     noProposal: outcomes.filter((outcome) => outcome.noProposal).length,
     models: uniqueModels(outcomes),
-    costUsd: outcomes.reduce((sum, outcome) => sum + (outcome.costUsd ?? 0), 0),
+    ...summarizeCosts(outcomes),
   };
 }
 

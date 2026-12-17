@@ -1,11 +1,12 @@
+import { createQuoteShare } from "@signalkiln/core/dupes";
 import type { IssueRecord } from "@signalkiln/replay";
 import { describe, expect, it } from "vitest";
 import {
   buildDuplicateClusters,
   checkResultsPath,
-  createQuoteShare,
   createSeededRandom,
   dupesMetadataSchema,
+  formatTotalCost,
   type ItemOutcome,
   isSameCluster,
   listFalsePositives,
@@ -17,6 +18,7 @@ import {
   resultsFileName,
   selectEvalItems,
   sumCounts,
+  summarizeCosts,
   summarizeOutcomes,
   toMetadata,
 } from "./evaluation.ts";
@@ -68,6 +70,71 @@ function outcome(overrides: Partial<ItemOutcome>): ItemOutcome {
     ...overrides,
   };
 }
+
+describe("cost totals", () => {
+  it("keeps the cost null when no call reported one, with the call counts", () => {
+    const summary = summarizeCosts([
+      outcome({ reasonCode: "model-error", modelError: "unavailable" }),
+      outcome({ reasonCode: "no-candidates" }),
+      outcome({ reasonCode: "no-model" }),
+    ]);
+    // One call was attempted and failed; nothing reported a cost.
+    expect(summary).toEqual({ costUsd: null, costReportedCalls: 0, totalCalls: 1 });
+    expect(formatTotalCost(summary)).toBe("cost not reported (0 of 1 calls reported a cost)");
+    // With no call at all, no counts are shown.
+    const idle = summarizeCosts([outcome({ reasonCode: "no-model" })]);
+    expect(formatTotalCost(idle)).toBe("cost not reported");
+  });
+
+  it("reports a partial sum with its counts, never as the full total", () => {
+    const summary = summarizeCosts([
+      outcome({ reasonCode: "verified", costUsd: 0.02 }),
+      outcome({ reasonCode: "no-proposal" }),
+      outcome({ reasonCode: "no-model" }),
+    ]);
+    expect(summary).toEqual({ costUsd: 0.02, costReportedCalls: 1, totalCalls: 2 });
+    expect(formatTotalCost(summary)).toBe("0.02 (1 of 2 calls reported a cost)");
+  });
+
+  it("reports the full sum plainly when every call reported a cost", () => {
+    const summary = summarizeCosts([
+      outcome({ reasonCode: "verified", costUsd: 0.02 }),
+      outcome({ reasonCode: "template-quote", costUsd: 0.01 }),
+    ]);
+    expect(summary).toEqual({ costUsd: 0.03, costReportedCalls: 2, totalCalls: 2 });
+    expect(formatTotalCost(summary)).toBe("0.03");
+  });
+
+  it("carries the counts through summarizeOutcomes into the results metadata", () => {
+    const metrics = summarizeOutcomes(
+      [
+        outcome({ reasonCode: "verified", costUsd: 0.02, flagged: true, flaggedDuplicateOf: 10 }),
+        outcome({ reasonCode: "no-proposal" }),
+      ],
+      {
+        counts: { positives: 2, reciprocalPairsDropped: 0, originalsInCorpus: 2, eligible: 2 },
+        clusters: new Map(),
+      },
+    );
+    expect(metrics.costUsd).toBe(0.02);
+    expect(metrics.costReportedCalls).toBe(1);
+    expect(metrics.totalCalls).toBe(2);
+    const metadata = toMetadata("2026-12-17", "model", "rrf", [
+      {
+        repo: "psf/black",
+        counts: { positives: 2, reciprocalPairsDropped: 0, originalsInCorpus: 2, eligible: 2 },
+        duplicateGraph: [],
+        metrics,
+        outcomes: [
+          outcome({ reasonCode: "verified", costUsd: 0.02 }),
+          outcome({ reasonCode: "no-proposal" }),
+        ],
+      },
+    ]);
+    expect(JSON.stringify(metadata)).toContain('"costReportedCalls":1');
+    expect(JSON.stringify(metadata)).toContain('"totalCalls":2');
+  });
+});
 
 describe("createSeededRandom", () => {
   it("is reproducible for the same seed and varies across seeds", () => {

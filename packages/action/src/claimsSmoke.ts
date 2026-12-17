@@ -18,7 +18,13 @@ import {
   fixProposalSchema,
   verifyFixProposal,
 } from "@signalkiln/core/fixed";
-import { asUntrustedData, createFireworksClient, type FireworksClient } from "@signalkiln/llm";
+import {
+  asUntrustedData,
+  createLlmClient,
+  type LlmClient,
+  type LlmConfig,
+  resolveLlmConfig,
+} from "@signalkiln/llm";
 import { buildFixPrompt, type FoundFixCandidate, findFixCandidates } from "./fixSearch.ts";
 import { createRepoSearch, type RepoSearch } from "./repoSearch.ts";
 
@@ -112,6 +118,8 @@ function describeEvidence(result: ClaimCheckResult): string {
         .join(", ");
     case "not_found":
       return `searched for ${result.ref}, nothing found`;
+    case "template_only":
+      return "found only in issue templates";
     case "unsupported":
       return "no check for this claim yet";
     case "error":
@@ -214,7 +222,7 @@ async function fixedCheck(
   options: SmokeOptions,
   report: string,
   kept: ReadonlyArray<Claim>,
-  client: FireworksClient,
+  client: LlmClient,
   claimsModel: { readonly model: string; readonly costUsd: number | null } | null,
 ): Promise<number> {
   const search = createRepoSearch({ repoDir: options.repo });
@@ -261,7 +269,7 @@ async function fixedCheck(
     console.log("fix candidates: none between the reported tag and the report instant.");
     if (claimsModel !== null) {
       console.log(`model: ${claimsModel.model}`);
-      console.log(`costUsd: ${claimsModel.costUsd}`);
+      console.log(`costUsd: ${claimsModel.costUsd ?? "cost not reported"}`);
     }
     return 0;
   }
@@ -305,7 +313,7 @@ async function fixedCheck(
     console.log(`${label} | ${verification.reason}`);
   }
   console.log(`model: ${fixExtraction.model}`);
-  console.log(`costUsd: ${fixExtraction.usage.costUsd}`);
+  console.log(`costUsd: ${fixExtraction.usage.costUsd ?? "cost not reported"}`);
   return 0;
 }
 
@@ -314,8 +322,9 @@ async function fixedCheck(
  * it extracts claims with the Fireworks client and verifies them against git
  * objects, printing one line per claim. With --check fixed it resolves the
  * reported version, finds fix candidates, asks the model and verifies the
- * already-fixed proposal. Not run in CI. Requires FIREWORKS_API_KEY; the key
- * is never printed.
+ * already-fixed proposal. Not run in CI. The provider is configured with the
+ * SIGNALKILN_LLM_* variables (FIREWORKS_API_KEY falls back to the Fireworks
+ * default); the key is never printed.
  */
 async function main(argv: ReadonlyArray<string>): Promise<number> {
   let options: SmokeOptions;
@@ -325,12 +334,11 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
     console.error(error instanceof Error ? error.message : String(error));
     return 1;
   }
-  const apiKey = process.env.FIREWORKS_API_KEY;
-  if (apiKey === undefined || apiKey === "") {
-    console.error(
-      "FIREWORKS_API_KEY is not set. Export it, for example: export FIREWORKS_API_KEY=fw_your_key, " +
-        "then run the command again.",
-    );
+  let llmConfig: LlmConfig;
+  try {
+    llmConfig = resolveLlmConfig(process.env);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
     return 1;
   }
   let report: string;
@@ -345,7 +353,7 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
     return 1;
   }
 
-  const client = createFireworksClient({ apiKey });
+  const client = createLlmClient(llmConfig);
   let kept: ReadonlyArray<Claim> = [];
   let extractionSummary: { readonly model: string; readonly costUsd: number | null } | null = null;
   if (shouldSkipClaimExtraction(options)) {
@@ -399,7 +407,7 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
     );
   }
   console.log(`model: ${extractionSummary.model}`);
-  console.log(`costUsd: ${extractionSummary.costUsd}`);
+  console.log(`costUsd: ${extractionSummary.costUsd ?? "cost not reported"}`);
   return 0;
 }
 

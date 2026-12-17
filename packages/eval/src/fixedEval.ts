@@ -9,9 +9,9 @@ import {
   fixProposalSchema,
   verifyFixProposal,
 } from "@signalkiln/core/fixed";
-import { createFireworksClient, type FireworksClient } from "@signalkiln/llm";
+import { createLlmClient, type LlmClient, resolveLlmConfig } from "@signalkiln/llm";
 import { type IssueRecord, issueRecordSchema } from "@signalkiln/replay";
-import { checkResultsPath } from "./evaluation.ts";
+import { checkResultsPath, formatTotalCost } from "./evaluation.ts";
 import {
   type FixCase,
   type FixIssueFacts,
@@ -234,7 +234,7 @@ async function evaluateCase(
   mirror: GitMirror,
   record: IssueRecord,
   fixCase: FixCase,
-  client: FireworksClient | null,
+  client: LlmClient | null,
 ): Promise<FixItemOutcome> {
   // Issue references in the report would leak the answer to the model, so the
   // report text is masked before ranking, prompting and verification.
@@ -414,7 +414,7 @@ function printMetrics(metrics: ReturnType<typeof summarizeFixOutcomes>): void {
   }
   console.log(`  proposed no fix commit: ${metrics.noCommit}`);
   console.log(`  models seen: ${metrics.models.length === 0 ? "none" : metrics.models.join(", ")}`);
-  console.log(`  total costUsd: ${metrics.costUsd}`);
+  console.log(`  total costUsd: ${formatTotalCost(metrics)}`);
 }
 
 function printOutcomes(outcomes: ReadonlyArray<FixItemOutcome>): void {
@@ -582,17 +582,17 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
   }
   const selection = selectFixCases(facts, options.sample, options.seed);
 
-  let client: FireworksClient | null = null;
+  let client: LlmClient | null = null;
   if (options.useModel) {
-    const apiKey = process.env.FIREWORKS_API_KEY;
-    if (apiKey === undefined || apiKey === "") {
+    try {
+      client = createLlmClient(resolveLlmConfig(process.env));
+    } catch (error) {
       console.error(
-        "FIREWORKS_API_KEY is not set, and --no-model was not given. Export the key or pass " +
-          "--no-model to evaluate the candidate search only.",
+        `${error instanceof Error ? error.message : String(error)} ` +
+          "Or pass --no-model to evaluate the candidate search only.",
       );
       return 1;
     }
-    client = createFireworksClient({ apiKey });
   }
 
   console.log(

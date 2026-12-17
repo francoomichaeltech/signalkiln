@@ -1,6 +1,11 @@
 import type { ClosingPr, IssueRecord } from "@signalkiln/replay";
 import { z } from "zod";
-import { createSeededRandom, type ModelErrorKind, type TruncatedCall } from "./evaluation.ts";
+import {
+  createSeededRandom,
+  type ModelErrorKind,
+  summarizeCosts,
+  type TruncatedCall,
+} from "./evaluation.ts";
 
 const DAY_MS = 86_400_000;
 
@@ -276,7 +281,12 @@ export interface FixMetrics {
   readonly truncatedCalls: ReadonlyArray<TruncatedCall>;
   readonly noCommit: number;
   readonly models: ReadonlyArray<string>;
-  readonly costUsd: number;
+  /** Sum of the costs the provider reported; null when no call reported one. */
+  readonly costUsd: number | null;
+  /** Model calls whose response included a cost. */
+  readonly costReportedCalls: number;
+  /** Model calls attempted, including failed ones. */
+  readonly totalCalls: number;
 }
 
 export function median(values: ReadonlyArray<number>): number {
@@ -362,7 +372,7 @@ export function summarizeFixOutcomes(outcomes: ReadonlyArray<FixItemOutcome>): F
       .sort((a, b) => a.number - b.number),
     noCommit: outcomes.filter((outcome) => outcome.noCommit).length,
     models: uniqueModels(outcomes),
-    costUsd: outcomes.reduce((sum, outcome) => sum + (outcome.costUsd ?? 0), 0),
+    ...summarizeCosts(outcomes),
   };
 }
 
