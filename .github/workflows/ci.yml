@@ -37,3 +37,11 @@ jobs:
 
       - name: Test
         run: pnpm test
+
+      - name: Verify action bundle is current
+        run: |
+          pnpm build:action
+          git diff --exit-code -- dist
+
+      - name: Smoke test bundled action
+        run: scripts/smoke-action.sh

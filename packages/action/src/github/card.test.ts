@@ -1,0 +1,108 @@
+import { describe, expect, it, vi } from "vitest";
+import { EVIDENCE_CARD_MARKER, type GitHubIssueClient, syncLabels, upsertCard } from "./card.ts";
+
+function clientWithComments(
+  comments: ReadonlyArray<{
+    readonly id: number;
+    readonly body?: string | null;
+    readonly user?: { readonly login?: string | null } | null;
+  }>,
+): GitHubIssueClient {
+  return {
+    users: { getAuthenticated: vi.fn(async () => ({ data: { login: "signalkiln-bot" } })) },
+    issues: {
+      listComments: vi.fn(async () => ({ data: comments })),
+      updateComment: vi.fn(async () => ({})),
+      createComment: vi.fn(async () => ({})),
+      listLabelsOnIssue: vi.fn(async () => ({ data: [] })),
+      removeLabel: vi.fn(async () => ({})),
+      addLabels: vi.fn(async () => ({})),
+      getLabel: vi.fn(async () => ({})),
+      createLabel: vi.fn(async () => ({})),
+    },
+  };
+}
+
+describe("upsertCard", () => {
+  it("edits an existing card owned by the token identity", async () => {
+    const client = clientWithComments([
+      { id: 10, body: `${EVIDENCE_CARD_MARKER}\nold`, user: { login: "signalkiln-bot" } },
+    ]);
+    await upsertCard(client, {
+      owner: "owner",
+      repo: "repo",
+      issueNumber: 7,
+      markdown: `${EVIDENCE_CARD_MARKER}\nnew`,
+    });
+    expect(client.issues.updateComment).toHaveBeenCalledWith(
+      expect.objectContaining({ comment_id: 10, body: `${EVIDENCE_CARD_MARKER}\nnew` }),
+    );
+    expect(client.issues.createComment).not.toHaveBeenCalled();
+  });
+
+  it("creates exactly one card when none exists", async () => {
+    const client = clientWithComments([]);
+    await upsertCard(client, {
+      owner: "owner",
+      repo: "repo",
+      issueNumber: 7,
+      markdown: `${EVIDENCE_CARD_MARKER}\ncard`,
+    });
+    expect(client.issues.createComment).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a lookalike comment from another author", async () => {
+    const client = clientWithComments([
+      { id: 11, body: `${EVIDENCE_CARD_MARKER}\nother`, user: { login: "maintainer" } },
+    ]);
+    await upsertCard(client, {
+      owner: "owner",
+      repo: "repo",
+      issueNumber: 7,
+      markdown: `${EVIDENCE_CARD_MARKER}\ncard`,
+    });
+    expect(client.issues.updateComment).not.toHaveBeenCalled();
+    expect(client.issues.createComment).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("syncLabels", () => {
+  it("removes stale managed labels and keeps foreign labels", async () => {
+    const client = clientWithComments([]);
+    client.issues.listLabelsOnIssue = vi.fn(async () => ({
+      data: [{ name: "needs-evidence" }, { name: "bug" }, { name: "likely-fixed:v1" }],
+    }));
+    await syncLabels(client, {
+      owner: "owner",
+      repo: "repo",
+      issueNumber: 7,
+      labels: ["duplicate-candidate"],
+    });
+    expect(client.issues.removeLabel).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "needs-evidence" }),
+    );
+    expect(client.issues.removeLabel).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "likely-fixed:v1" }),
+    );
+    expect(client.issues.removeLabel).not.toHaveBeenCalledWith(
+      expect.objectContaining({ name: "bug" }),
+    );
+  });
+
+  it("creates a missing managed label with neutral metadata", async () => {
+    const client = clientWithComments([]);
+    client.issues.listLabelsOnIssue = vi.fn(async () => ({ data: [] }));
+    client.issues.getLabel = vi.fn(async () => {
+      throw new Error("missing");
+    });
+    await syncLabels(client, {
+      owner: "owner",
+      repo: "repo",
+      issueNumber: 7,
+      labels: ["claims-unverified"],
+    });
+    expect(client.issues.createLabel).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "claims-unverified", color: "ededed" }),
+    );
+  });
+});

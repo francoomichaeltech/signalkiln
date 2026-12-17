@@ -6,7 +6,8 @@
   "exports": {
     "./trusted": "./src/trusted.ts",
     "./untrusted": "./src/untrusted.ts",
-    "./fixSearch": "./src/fixSearch.ts"
+    "./fixSearch": "./src/fixSearch.ts",
+    "./github": "./src/github/card.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -14,6 +15,8 @@
     "card-smoke": "tsx src/cardSmoke.ts"
   },
   "dependencies": {
+    "@actions/core": "1.11.1",
+    "@actions/github": "8.0.1",
     "@signalkiln/core": "workspace:*",
     "@signalkiln/llm": "workspace:*",
     "@signalkiln/replay": "workspace:*"

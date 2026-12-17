@@ -147,8 +147,9 @@ describe("completeJson", () => {
     }
   });
 
-  it("returns truncated when finish_reason is length, without retrying", async () => {
+  it("returns truncated after retrying once when finish_reason is length", async () => {
     const fetch = fakeFetch([
+      jsonResponse(200, fireworksBody('{"claims"', { finishReason: "length" })),
       jsonResponse(200, fireworksBody('{"claims"', { finishReason: "length" })),
     ]);
     const result = await createClient(fetch).completeJson(REQUEST);
@@ -159,7 +160,18 @@ describe("completeJson", () => {
       finishReason: "length",
       usage: { promptTokens: 120, completionTokens: 30, costUsd: 0.00042 },
     });
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries length once with the same request and succeeds", async () => {
+    const fetch = fakeFetch([
+      jsonResponse(200, fireworksBody('{"claims"', { finishReason: "length" })),
+      jsonResponse(200, fireworksBody('{"claims":["ok"]}', { finishReason: "stop" })),
+    ]);
+    const result = await createClient(fetch).completeJson(REQUEST);
+    expect(result).toMatchObject({ ok: true, data: { claims: ["ok"] } });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls[0]?.[1].body).toBe(fetch.mock.calls[1]?.[1].body);
   });
 
   it("retries once when the output is not valid JSON and succeeds", async () => {

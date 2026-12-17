@@ -1,0 +1,25 @@
+name: SignalKiln
+description: Posts an Evidence Card to issues and keeps it up to date.
+author: SignalKiln
+
+inputs:
+  api-key:
+    description: API key for the OpenAI-compatible model provider.
+    required: true
+  base-url:
+    description: Chat completions base URL.
+    required: false
+  model:
+    description: Model name to use.
+    required: false
+  response-format:
+    description: json_schema or json_object.
+    required: false
+  github-token:
+    description: GitHub token used to post and update the Evidence Card.
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: node24
+  main: dist/index.cjs

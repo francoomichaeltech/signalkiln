@@ -345,15 +345,20 @@ export function createLlmClient(options: LlmClientOptions): LlmClient {
           );
         }
         if (choice.finish_reason === "length") {
-          return errorResult(
-            "truncated",
-            'The model hit the token limit before finishing (finish_reason "length"). Increase maxTokens or simplify the request.',
-            {
-              model: envelope.model,
-              finishReason: choice.finish_reason,
-              usage: usageFrom(envelope),
-            },
-          );
+          if (attempt >= MAX_ATTEMPTS) {
+            return errorResult(
+              "truncated",
+              'The model hit the token limit twice before finishing (finish_reason "length"). Increase maxTokens or simplify the request.',
+              {
+                model: envelope.model,
+                finishReason: choice.finish_reason,
+                usage: usageFrom(envelope),
+              },
+            );
+          }
+          await sleep(retryDelayMs);
+          attempt += 1;
+          continue;
         }
 
         const invalidOutput = (detail: string): CompleteJsonError =>

@@ -12,10 +12,12 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && pnpm --filter \"./packages/*\" typecheck",
     "lint": "biome check .",
     "test": "vitest run",
-    "format": "biome format --write ."
+    "format": "biome format --write .",
+    "build:action": "esbuild packages/action/src/trusted.ts --bundle --platform=node --format=cjs --target=node24 --outfile=dist/index.cjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
+    "esbuild": "0.28.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }
