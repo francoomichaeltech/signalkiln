@@ -70,32 +70,32 @@ describe("claim schema pair", () => {
     { label: "an empty claims list", value: { claims: [] }, valid: true },
     {
       label: "fifteen claims",
-      value: { claims: Array.from({ length: 15 }, () => validClaim) },
+      value: { claims: Array.from({ length: 8 }, () => validClaim) },
       valid: true,
     },
     {
-      label: "sixteen claims",
-      value: { claims: Array.from({ length: 16 }, () => validClaim) },
+      label: "nine claims",
+      value: { claims: Array.from({ length: 9 }, () => validClaim) },
       valid: false,
     },
     {
-      label: "a value at the 120-character limit",
-      value: { claims: [{ ...validClaim, value: "v".repeat(120) }] },
+      label: "a value at the 80-character limit",
+      value: { claims: [{ ...validClaim, value: "v".repeat(80) }] },
       valid: true,
     },
     {
-      label: "a value over 120 characters",
-      value: { claims: [{ ...validClaim, value: "v".repeat(121) }] },
+      label: "a value over 80 characters",
+      value: { claims: [{ ...validClaim, value: "v".repeat(81) }] },
       valid: false,
     },
     {
-      label: "a quote at the 200-character limit",
-      value: { claims: [{ ...validClaim, quote: "q".repeat(200) }] },
+      label: "a quote at the 120-character limit",
+      value: { claims: [{ ...validClaim, quote: "q".repeat(120) }] },
       valid: true,
     },
     {
-      label: "a quote over 200 characters",
-      value: { claims: [{ ...validClaim, quote: "q".repeat(201) }] },
+      label: "a quote over 120 characters",
+      value: { claims: [{ ...validClaim, quote: "q".repeat(121) }] },
       valid: false,
     },
     {
@@ -148,8 +148,8 @@ describe("CLAIMS_SYSTEM_PROMPT", () => {
     expect(CLAIMS_SYSTEM_PROMPT).toContain("empty claims list");
   });
 
-  it("caps the output at 15 claims, most specific first", () => {
-    expect(CLAIMS_SYSTEM_PROMPT).toContain("at most 15 claims, the most specific first");
+  it("caps the output at 8 claims, most specific first", () => {
+    expect(CLAIMS_SYSTEM_PROMPT).toContain("at most 8 claims, the most specific first");
   });
 });
 

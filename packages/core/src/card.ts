@@ -92,6 +92,10 @@ export interface FixedCheckInput {
   readonly releaseTag: string | null;
   readonly servedModel: string | null;
   readonly costUsd: number | null;
+  readonly reportedTag?: string | null | undefined;
+  readonly reportedTagSource?: string | null | undefined;
+  readonly searchedCommits?: number | null | undefined;
+  readonly sentCandidates?: number | null | undefined;
 }
 
 export interface DuplicateCheckInput {
@@ -201,16 +205,46 @@ function claimEvidence(input: ClaimsCheckInput): ReadonlyArray<EvidenceCardEvide
 }
 
 function fixedEvidence(input: FixedCheckInput): ReadonlyArray<EvidenceCardEvidence> {
+  const entries: EvidenceCardEvidence[] = [];
+  if (input.reportedTag !== null && input.reportedTag !== undefined) {
+    const source =
+      input.reportedTagSource === null || input.reportedTagSource === undefined
+        ? "tag source unknown"
+        : input.reportedTagSource;
+    entries.push({
+      text: `version ${input.reportedTag} found in the report text (${source})`,
+      quote: null,
+      link: null,
+    });
+  }
+  if (
+    input.searchedCommits !== null &&
+    input.searchedCommits !== undefined &&
+    input.sentCandidates !== null &&
+    input.sentCandidates !== undefined
+  ) {
+    const proposal = input.verified
+      ? "one fix proposed"
+      : input.sentCandidates === 0
+        ? "none proposed"
+        : "none verified";
+    entries.push({
+      text:
+        `searched ${input.searchedCommits.toLocaleString("en-US")} commits after ${input.reportedTag ?? "the reported tag"}; ` +
+        `${input.sentCandidates} candidates sent; ${proposal}`,
+      quote: null,
+      link: null,
+    });
+  }
   if (!input.ran || !input.verified) {
-    return [
-      { text: input.reason ?? "The already-fixed check did not run.", quote: null, link: null },
-    ];
+    entries.push({
+      text: input.reason ?? "The already-fixed check did not run.",
+      quote: null,
+      link: null,
+    });
+    return entries;
   }
   const sha = input.commit ?? "";
-  const entries: EvidenceCardEvidence[] = [];
-  if (input.reason?.startsWith("version ")) {
-    entries.push({ text: input.reason, quote: null, link: null });
-  }
   entries.push({
     text:
       input.releaseTag === null
@@ -311,7 +345,7 @@ function buildSummary(input: BuildEvidenceCardInput): string {
 }
 
 const ASK_BACK =
-  "Can you share the exact command you ran and the version it printed, so the claims can be checked against the code?";
+  "Can you share the exact command you ran and its complete output, so the claims can be checked against the code?";
 
 /**
  * Builds the Evidence Card from the results of the claim, already-fixed and
@@ -394,6 +428,6 @@ export function buildEvidenceCard(input: BuildEvidenceCardInput): EvidenceCard {
     ],
     summary: buildSummary(input),
     labels,
-    askBack: labels.includes("needs-evidence") ? ASK_BACK : null,
+    askBack: labels.includes("needs-evidence") || !input.claims.ran ? ASK_BACK : null,
   };
 }

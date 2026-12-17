@@ -29,6 +29,29 @@ function throwingLlm(): LlmClient {
 }
 
 describe("trusted run", () => {
+  it("retries claim extraction once with a 3,000-character report", async () => {
+    const truncated = {
+      ok: false as const,
+      kind: "truncated" as const,
+      message: "truncated",
+    };
+    const llm: LlmClient = {
+      completeJson: vi.fn().mockResolvedValueOnce(truncated).mockResolvedValueOnce(truncated),
+    };
+    const client = githubClient();
+    await run({
+      repository: "owner/repo",
+      issueNumber: 10,
+      title: "Long bug",
+      body: "x".repeat(4000),
+      createdAt: "2026-01-01T00:00:00Z",
+      githubClient: client,
+      llmClient: llm,
+    });
+    expect(llm.completeJson).toHaveBeenCalled();
+    const secondCall = vi.mocked(llm.completeJson).mock.calls[1];
+    expect(secondCall?.[0].user.length).toBeLessThan(4000);
+  });
   it("skips issues opened by bots", async () => {
     const client = githubClient();
     const llm = throwingLlm();

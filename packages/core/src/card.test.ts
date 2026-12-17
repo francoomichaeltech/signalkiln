@@ -417,4 +417,41 @@ describe("buildEvidenceCard", () => {
     expect(card.askBack).toBeNull();
     expect(card.summary).toBe("No claims verified at 24.1.1.");
   });
+
+  it("shows fallback tag and commit-window transparency for already-fixed", () => {
+    const card = buildEvidenceCard(
+      input({
+        fixed: fixedInput({
+          ran: true,
+          verified: false,
+          reason: "No fix candidates were found.",
+          reportedTag: "22.1.0",
+          reportedTagSource: "report text",
+          searchedCommits: 1284,
+          sentCandidates: 40,
+        }),
+      }),
+    );
+    const evidence = card.checks.find((check) => check.id === "already-fixed")?.evidence ?? [];
+    expect(evidence.map((entry) => entry.text).join(" ")).toContain(
+      "version 22.1.0 found in the report text",
+    );
+    expect(evidence.map((entry) => entry.text).join(" ")).toContain(
+      "searched 1,284 commits after 22.1.0; 40 candidates sent",
+    );
+  });
+
+  it("asks for command and output when claim extraction failed, not a version", () => {
+    const card = buildEvidenceCard(
+      input({
+        claims: claimsInput({
+          ran: false,
+          reason: "Claim extraction failed (truncated): token limit",
+        }),
+      }),
+    );
+    expect(card.askBack).toContain("exact command");
+    expect(card.askBack).toContain("complete output");
+    expect(card.askBack).not.toContain("version");
+  });
 });

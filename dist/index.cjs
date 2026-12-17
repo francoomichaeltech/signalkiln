@@ -44327,16 +44327,32 @@ function claimEvidence(input2) {
   return entries;
 }
 function fixedEvidence(input2) {
+  const entries = [];
+  if (input2.reportedTag !== null && input2.reportedTag !== void 0) {
+    const source = input2.reportedTagSource === null || input2.reportedTagSource === void 0 ? "tag source unknown" : input2.reportedTagSource;
+    entries.push({
+      text: `version ${input2.reportedTag} found in the report text (${source})`,
+      quote: null,
+      link: null
+    });
+  }
+  if (input2.searchedCommits !== null && input2.searchedCommits !== void 0 && input2.sentCandidates !== null && input2.sentCandidates !== void 0) {
+    const proposal = input2.verified ? "one fix proposed" : input2.sentCandidates === 0 ? "none proposed" : "none verified";
+    entries.push({
+      text: `searched ${input2.searchedCommits.toLocaleString("en-US")} commits after ${input2.reportedTag ?? "the reported tag"}; ${input2.sentCandidates} candidates sent; ${proposal}`,
+      quote: null,
+      link: null
+    });
+  }
   if (!input2.ran || !input2.verified) {
-    return [
-      { text: input2.reason ?? "The already-fixed check did not run.", quote: null, link: null }
-    ];
+    entries.push({
+      text: input2.reason ?? "The already-fixed check did not run.",
+      quote: null,
+      link: null
+    });
+    return entries;
   }
   const sha = input2.commit ?? "";
-  const entries = [];
-  if (input2.reason?.startsWith("version ")) {
-    entries.push({ text: input2.reason, quote: null, link: null });
-  }
   entries.push({
     text: input2.releaseTag === null ? "likely fixed, no release contained the commit before the report" : `likely fixed, first released in ${input2.releaseTag}`,
     quote: null,
@@ -44416,7 +44432,7 @@ function buildSummary(input2) {
   const second = [secondHead, ...secondTail].join("; ");
   return `${first}. ${second}.`;
 }
-var ASK_BACK = "Can you share the exact command you ran and the version it printed, so the claims can be checked against the code?";
+var ASK_BACK = "Can you share the exact command you ran and its complete output, so the claims can be checked against the code?";
 function buildEvidenceCard(input2) {
   const claimsStatus = claimsCheckStatus(input2.claims);
   const claimsVerifiedCount = countByStatus(input2.claims.claims, "verified");
@@ -44474,7 +44490,7 @@ function buildEvidenceCard(input2) {
     ],
     summary: buildSummary(input2),
     labels,
-    askBack: labels.includes("needs-evidence") ? ASK_BACK : null
+    askBack: labels.includes("needs-evidence") || !input2.claims.ran ? ASK_BACK : null
   };
 }
 
@@ -64326,28 +64342,28 @@ function decideStatus(evidence) {
 var claimKindSchema = external_exports.enum(["file", "symbol", "line", "version", "flag", "error"]);
 var claimSchema = external_exports.strictObject({
   kind: claimKindSchema,
-  value: external_exports.string().min(1).max(120),
+  value: external_exports.string().min(1).max(80),
   file: external_exports.string().nullable(),
   line: external_exports.number().int().nullable(),
-  quote: external_exports.string().min(1).max(200)
+  quote: external_exports.string().min(1).max(120)
 });
 var claimsOutputSchema = external_exports.strictObject({
-  claims: external_exports.array(claimSchema).max(15)
+  claims: external_exports.array(claimSchema).max(8)
 });
 var claimsJsonSchema = {
   type: "object",
   properties: {
     claims: {
       type: "array",
-      maxItems: 15,
+      maxItems: 8,
       items: {
         type: "object",
         properties: {
           kind: { type: "string", enum: ["file", "symbol", "line", "version", "flag", "error"] },
-          value: { type: "string", minLength: 1, maxLength: 120 },
+          value: { type: "string", minLength: 1, maxLength: 80 },
           file: { type: ["string", "null"] },
           line: { type: ["integer", "null"] },
-          quote: { type: "string", minLength: 1, maxLength: 200 }
+          quote: { type: "string", minLength: 1, maxLength: 120 }
         },
         required: ["kind", "value", "file", "line", "quote"],
         additionalProperties: false
@@ -64360,7 +64376,7 @@ var claimsJsonSchema = {
 var CLAIMS_SYSTEM_PROMPT = `You extract factual, checkable claims from a bug report for later verification by deterministic code.
 Extract only claims that can be checked against the repository; skip opinions, questions and requests.
 Produce one claim per fact: a sentence naming a file, a function and an error yields three claims.
-List at most 15 claims, the most specific first.
+List at most 8 claims, the most specific first. Keep each value at most 80 characters and each quote at most 120 characters.
 Kinds: "file" for a file path, "symbol" for a function, class, method or constant, "line" for a line number, "version" for a version, "flag" for a command line flag, "error" for an error message.
 Copy the quote field verbatim from the report; never paraphrase, never shorten.
 Set file and line when the report locates the claim; use null when it does not.
@@ -65436,6 +65452,7 @@ async function findFixCandidates(input2) {
     }
   }
   const selected = allCommits.filter((commit) => reasons.has(commit.sha)).slice(0, MAX_CANDIDATES).map((commit) => ({ commit, matchReason: reasons.get(commit.sha) ?? "message" }));
+  input2.onStats?.({ searchedCommits: allCommits.length, sentCandidates: selected.length });
   if (selected.length === 0) {
     return [];
   }
@@ -66127,7 +66144,7 @@ async function runClaimsCheck(client, compactedReport, fullReport, repoDir, budg
       kept: []
     };
   }
-  const extraction = await client.completeJson({
+  const firstExtraction = await client.completeJson({
     system: CLAIMS_SYSTEM_PROMPT,
     user: asUntrustedData("bug report", compactedReport),
     schemaName: "claims",
@@ -66135,6 +66152,18 @@ async function runClaimsCheck(client, compactedReport, fullReport, repoDir, budg
     zodSchema: claimsOutputSchema,
     maxTokens: CLAIMS_MAX_TOKENS
   });
+  let extraction = firstExtraction;
+  if (!firstExtraction.ok && firstExtraction.kind === "truncated") {
+    const reducedReport = compactReport(compactedReport).slice(0, 3e3);
+    extraction = await client.completeJson({
+      system: CLAIMS_SYSTEM_PROMPT,
+      user: asUntrustedData("bug report", reducedReport),
+      schemaName: "claims",
+      jsonSchema: claimsJsonSchema,
+      zodSchema: claimsOutputSchema,
+      maxTokens: CLAIMS_MAX_TOKENS
+    });
+  }
   if (!extraction.ok) {
     return {
       input: {
@@ -66188,6 +66217,9 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
   const versionClaim = kept.find((claim2) => claim2.kind === "version");
   let resolvedTag;
   let fallbackEvidence = null;
+  let reportedTagSource = null;
+  let searchedCommits = null;
+  let sentCandidates = null;
   if (versionClaim === void 0) {
     let tags;
     try {
@@ -66219,6 +66251,7 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
     }
     resolvedTag = fallback.tag;
     fallbackEvidence = fallback.reason;
+    reportedTagSource = "report text";
   } else {
     try {
       const resolved = await search.resolveVersion(versionClaim.value);
@@ -66235,6 +66268,7 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
         };
       }
       resolvedTag = resolved.tag;
+      reportedTagSource = `version claim ${versionClaim.value}`;
     } catch (error62) {
       return {
         ran: false,
@@ -66257,7 +66291,11 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
       reportText: maskIssueRefs(report),
       paths: kept.filter((claim2) => claim2.kind === "file").map((claim2) => normalizePath(claim2.value).path),
       symbols: kept.filter((claim2) => claim2.kind === "symbol").map((claim2) => normalizeSymbol(claim2.value).qualified),
-      maskIssueRefs: true
+      maskIssueRefs: true,
+      onStats: (stats) => {
+        searchedCommits = stats.searchedCommits;
+        sentCandidates = stats.sentCandidates;
+      }
     });
   } catch (error62) {
     return {
@@ -66268,7 +66306,10 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
       releaseTag: null,
       servedModel: null,
       costUsd: null,
-      reportedTag: resolvedTag
+      reportedTag: resolvedTag,
+      reportedTagSource,
+      searchedCommits,
+      sentCandidates
     };
   }
   if (candidates.length === 0) {
@@ -66280,7 +66321,10 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
       releaseTag: null,
       servedModel: null,
       costUsd: null,
-      reportedTag: resolvedTag
+      reportedTag: resolvedTag,
+      reportedTagSource,
+      searchedCommits,
+      sentCandidates
     };
   }
   if (!budget.take()) {
@@ -66311,7 +66355,10 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
       commit: null,
       releaseTag: null,
       ...extractionSummary(extraction),
-      reportedTag: resolvedTag
+      reportedTag: resolvedTag,
+      reportedTagSource,
+      searchedCommits,
+      sentCandidates
     };
   }
   const verification = verifyFixProposal({
@@ -66328,7 +66375,10 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
       releaseTag: null,
       servedModel: extraction.model,
       costUsd: extraction.usage.costUsd,
-      reportedTag: resolvedTag
+      reportedTag: resolvedTag,
+      reportedTagSource,
+      searchedCommits,
+      sentCandidates
     };
   }
   return {
@@ -66339,7 +66389,10 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
     releaseTag: candidates.find((candidate) => candidate.sha === extraction.data.commit)?.releaseTag ?? null,
     servedModel: extraction.model,
     costUsd: extraction.usage.costUsd,
-    reportedTag: resolvedTag
+    reportedTag: resolvedTag,
+    reportedTagSource,
+    searchedCommits,
+    sentCandidates
   };
 }
 async function fetchDuplicateCorpus(client, owner, repo, issueNumber, reportedAt) {

@@ -98,6 +98,9 @@ export interface FindFixCandidatesInput {
    * with "#ref". Default false.
    */
   readonly maskIssueRefs?: boolean | undefined;
+  readonly onStats?:
+    | ((stats: { readonly searchedCommits: number; readonly sentCandidates: number }) => void)
+    | undefined;
 }
 
 /**
@@ -248,6 +251,7 @@ export async function findFixCandidates(
     .filter((commit) => reasons.has(commit.sha))
     .slice(0, MAX_CANDIDATES)
     .map((commit) => ({ commit, matchReason: reasons.get(commit.sha) ?? "message" }));
+  input.onStats?.({ searchedCommits: allCommits.length, sentCandidates: selected.length });
   if (selected.length === 0) {
     return [];
   }

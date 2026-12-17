@@ -157,7 +157,7 @@ async function runClaimsCheck(
       kept: [],
     };
   }
-  const extraction = await client.completeJson({
+  const firstExtraction = await client.completeJson({
     system: CLAIMS_SYSTEM_PROMPT,
     user: asUntrustedData("bug report", compactedReport),
     schemaName: "claims",
@@ -165,6 +165,18 @@ async function runClaimsCheck(
     zodSchema: claimsOutputSchema,
     maxTokens: CLAIMS_MAX_TOKENS,
   });
+  let extraction = firstExtraction;
+  if (!firstExtraction.ok && firstExtraction.kind === "truncated") {
+    const reducedReport = compactReport(compactedReport).slice(0, 3000);
+    extraction = await client.completeJson({
+      system: CLAIMS_SYSTEM_PROMPT,
+      user: asUntrustedData("bug report", reducedReport),
+      schemaName: "claims",
+      jsonSchema: claimsJsonSchema,
+      zodSchema: claimsOutputSchema,
+      maxTokens: CLAIMS_MAX_TOKENS,
+    });
+  }
   if (!extraction.ok) {
     return {
       input: {
@@ -226,6 +238,9 @@ async function runFixedCheck(
   const versionClaim = kept.find((claim) => claim.kind === "version");
   let resolvedTag: string;
   let fallbackEvidence: string | null = null;
+  let reportedTagSource: string | null = null;
+  let searchedCommits: number | null = null;
+  let sentCandidates: number | null = null;
   if (versionClaim === undefined) {
     let tags: ReadonlyArray<string>;
     try {
@@ -257,6 +272,7 @@ async function runFixedCheck(
     }
     resolvedTag = fallback.tag;
     fallbackEvidence = fallback.reason;
+    reportedTagSource = "report text";
   } else {
     try {
       const resolved = await search.resolveVersion(versionClaim.value);
@@ -273,6 +289,7 @@ async function runFixedCheck(
         };
       }
       resolvedTag = resolved.tag;
+      reportedTagSource = `version claim ${versionClaim.value}`;
     } catch (error) {
       return {
         ran: false,
@@ -300,6 +317,10 @@ async function runFixedCheck(
         .filter((claim) => claim.kind === "symbol")
         .map((claim) => normalizeSymbol(claim.value).qualified),
       maskIssueRefs: true,
+      onStats: (stats) => {
+        searchedCommits = stats.searchedCommits;
+        sentCandidates = stats.sentCandidates;
+      },
     });
   } catch (error) {
     return {
@@ -311,6 +332,9 @@ async function runFixedCheck(
       servedModel: null,
       costUsd: null,
       reportedTag: resolvedTag,
+      reportedTagSource,
+      searchedCommits,
+      sentCandidates,
     };
   }
   if (candidates.length === 0) {
@@ -326,6 +350,9 @@ async function runFixedCheck(
       servedModel: null,
       costUsd: null,
       reportedTag: resolvedTag,
+      reportedTagSource,
+      searchedCommits,
+      sentCandidates,
     };
   }
   if (!budget.take()) {
@@ -357,6 +384,9 @@ async function runFixedCheck(
       releaseTag: null,
       ...extractionSummary(extraction),
       reportedTag: resolvedTag,
+      reportedTagSource,
+      searchedCommits,
+      sentCandidates,
     };
   }
   const verification = verifyFixProposal({
@@ -374,6 +404,9 @@ async function runFixedCheck(
       servedModel: extraction.model,
       costUsd: extraction.usage.costUsd,
       reportedTag: resolvedTag,
+      reportedTagSource,
+      searchedCommits,
+      sentCandidates,
     };
   }
   return {
@@ -386,6 +419,9 @@ async function runFixedCheck(
     servedModel: extraction.model,
     costUsd: extraction.usage.costUsd,
     reportedTag: resolvedTag,
+    reportedTagSource,
+    searchedCommits,
+    sentCandidates,
   };
 }
 
