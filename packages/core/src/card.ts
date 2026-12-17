@@ -122,6 +122,25 @@ export interface ReproductionCheckInput {
   readonly headSha?: string | null | undefined;
   readonly reportedLastLine?: string | null | undefined;
   readonly headLastLine?: string | null | undefined;
+  readonly servedModel?: string | null | undefined;
+  readonly costUsd?: number | null | undefined;
+}
+
+export interface IntegrityCheckInput {
+  readonly ran: boolean;
+  readonly status: CheckStatus;
+  readonly reason: string | null;
+  readonly findings: ReadonlyArray<{
+    readonly file: string;
+    readonly line: number;
+    readonly detail: string;
+  }>;
+  readonly selectedTests: number;
+  readonly baseFailed: number | null;
+  readonly basePassed: number | null;
+  readonly headPassed: number | null;
+  readonly headFailed: number | null;
+  readonly weakened: boolean;
 }
 
 export interface BuildEvidenceCardInput {
@@ -130,6 +149,7 @@ export interface BuildEvidenceCardInput {
   readonly fixed: FixedCheckInput;
   readonly duplicate: DuplicateCheckInput;
   readonly reproduction?: ReproductionCheckInput | undefined;
+  readonly integrity?: IntegrityCheckInput | undefined;
 }
 
 /**
@@ -412,6 +432,7 @@ export function buildEvidenceCard(input: BuildEvidenceCardInput): EvidenceCard {
   const duplicateVerified = input.duplicate.ran && input.duplicate.verified;
   const reproductionVerified =
     input.reproduction?.ran === true && input.reproduction.status === "verified";
+  const integrityWeakened = input.integrity?.ran === true && input.integrity.weakened;
 
   const labels: string[] = [];
   // Every label requires the specific check result that proves it.
@@ -433,6 +454,9 @@ export function buildEvidenceCard(input: BuildEvidenceCardInput): EvidenceCard {
   }
   if (reproductionVerified && input.reproduction?.label === "verified-repro") {
     labels.push("verified-repro");
+  }
+  if (integrityWeakened) {
+    labels.push("weakened-tests");
   }
   // verified-repro stays unassigned until a reproduction check exists, and
   // weakened-tests until a tests check exists; a verified claim check or fix
@@ -508,6 +532,32 @@ export function buildEvidenceCard(input: BuildEvidenceCardInput): EvidenceCard {
                   ]
                     .filter((text): text is string => text !== null)
                     .join("; "),
+                  quote: null,
+                  link: null,
+                },
+              ],
+              servedModel: input.reproduction.servedModel ?? null,
+              costUsd: input.reproduction.costUsd ?? null,
+            },
+          ]),
+      ...(input.integrity === undefined
+        ? []
+        : [
+            {
+              id: "integrity",
+              title: "Integrity",
+              status: input.integrity.status,
+              statusDetail: null,
+              evidence: [
+                {
+                  text:
+                    input.integrity.selectedTests === 0
+                      ? (input.integrity.reason ?? "no test run")
+                      : `${input.integrity.baseFailed ?? 0} of ${input.integrity.selectedTests} selected tests fail before, ` +
+                        `${input.integrity.headPassed ?? 0} of ${input.integrity.selectedTests} pass after` +
+                        (input.integrity.findings.length === 0
+                          ? ""
+                          : `; ${input.integrity.findings.map((finding) => `${finding.file}:${finding.line}`).join(", ")}`),
                   quote: null,
                   link: null,
                 },

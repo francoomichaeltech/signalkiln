@@ -576,4 +576,30 @@ describe("buildEvidenceCard", () => {
       "HEAD 7d21b9",
     );
   });
+
+  it("shows Integrity counts and findings and labels weakened-tests only for weakening", () => {
+    const card = buildEvidenceCard(
+      input({
+        integrity: {
+          ran: true,
+          status: "failed",
+          reason: "test weakening detected",
+          findings: [{ file: "tests/test.py", line: 42, detail: "skip" }],
+          selectedTests: 4,
+          baseFailed: 3,
+          basePassed: 1,
+          headPassed: 4,
+          headFailed: 0,
+          weakened: true,
+        },
+      }),
+    );
+    expect(card.checks.find((check) => check.id === "integrity")?.evidence[0]?.text).toContain(
+      "3 of 4 selected tests fail before",
+    );
+    expect(card.checks.find((check) => check.id === "integrity")?.evidence[0]?.text).toContain(
+      "tests/test.py:42",
+    );
+    expect(card.labels).toContain("weakened-tests");
+  });
 });

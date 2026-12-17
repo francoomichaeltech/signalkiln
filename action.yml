@@ -3,6 +3,10 @@ description: Posts an Evidence Card to issues and keeps it up to date.
 author: SignalKiln
 
 inputs:
+  mode:
+    description: "Lane mode: check, reproduce, finalize, integrity, or integrity-report."
+    required: false
+    default: check
   api-key:
     description: API key for the OpenAI-compatible model provider.
     required: true
@@ -26,3 +30,7 @@ inputs:
 runs:
   using: node24
   main: dist/index.cjs
+
+outputs:
+  repro-planned:
+    description: true when check mode wrote a reproduction plan artifact.

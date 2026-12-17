@@ -159,6 +159,7 @@ export async function upsertCard(client: GitHubIssueClient, input: UpsertCardInp
       break;
     }
   }
+
   try {
     await client.issues.createComment({
       owner: input.owner,
@@ -171,6 +172,50 @@ export async function upsertCard(client: GitHubIssueClient, input: UpsertCardInp
       `GitHub API call POST /repos/${input.owner}/${input.repo}/issues/${input.issueNumber}/comments failed: ${messageOf(error)}. It needs issues: write.`,
     );
   }
+}
+
+export async function replaceCardRow(
+  client: GitHubIssueClient,
+  input: UpsertCardInput & {
+    readonly rowTitle: "Reproduction" | "Integrity";
+    readonly row: string;
+  },
+): Promise<void> {
+  const identity = await commentAuthorIdentity(client, input.botLogin);
+  for (let page = 1; ; page += 1) {
+    const response = await client.issues.listComments({
+      owner: input.owner,
+      repo: input.repo,
+      issue_number: input.issueNumber,
+      per_page: 100,
+      page,
+    });
+    const existing = response.data.find(
+      (comment) =>
+        comment.user?.login === identity &&
+        typeof comment.body === "string" &&
+        comment.body.startsWith(EVIDENCE_CARD_MARKER),
+    );
+    if (existing !== undefined) {
+      const body = existing.body ?? "";
+      const rowPattern = new RegExp(`\\| ${input.rowTitle} \\|[^\\n]*`);
+      const updated = rowPattern.test(body)
+        ? body.replace(rowPattern, input.row.trim())
+        : body.replace(
+            /\nSignalKiln reports evidence only/,
+            `\n${input.row}\n\nSignalKiln reports evidence only`,
+          );
+      await client.issues.updateComment({
+        owner: input.owner,
+        repo: input.repo,
+        comment_id: existing.id,
+        body: updated,
+      });
+      return;
+    }
+    if (response.data.length < 100) break;
+  }
+  await upsertCard(client, input);
 }
 
 export interface SyncLabelsInput {

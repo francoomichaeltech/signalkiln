@@ -2,7 +2,12 @@ import type { Claim } from "@signalkiln/core/claims";
 import type { LlmClient } from "@signalkiln/llm";
 import { describe, expect, it, vi } from "vitest";
 import type { GitHubIssueClient } from "./github/card.ts";
-import { createModelBudget, resolveTrustedReportedTag, run } from "./trusted.ts";
+import {
+  createModelBudget,
+  resolveTrustedReportedTag,
+  run,
+  setReproPlannedOutput,
+} from "./trusted.ts";
 
 function githubClient(): GitHubIssueClient {
   return {
@@ -30,6 +35,14 @@ function throwingLlm(): LlmClient {
 }
 
 describe("trusted run", () => {
+  it("sets repro-planned true and false outputs", () => {
+    const trueValues = new Map<string, string>();
+    setReproPlannedOutput((name, value) => trueValues.set(name, value), true);
+    expect(trueValues.get("repro-planned")).toBe("true");
+    const falseValues = new Map<string, string>();
+    setReproPlannedOutput((name, value) => falseValues.set(name, value), false);
+    expect(falseValues.get("repro-planned")).toBe("false");
+  });
   it("resolves tag order a, b, c and d", async () => {
     const tags = [
       { name: "v0.9.0", createdAt: "2021-01-01T00:00:00Z" },
