@@ -10,7 +10,8 @@
     "./fixed": "./src/fixed.ts",
     "./reportTags": "./src/reportTags.ts",
     "./card": "./src/card.ts",
-    "./cardMarkdown": "./src/cardMarkdown.ts"
+    "./cardMarkdown": "./src/cardMarkdown.ts",
+    "./integrity": "./src/integrity.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

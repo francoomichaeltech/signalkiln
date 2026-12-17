@@ -7,19 +7,22 @@
     "./trusted": "./src/trusted.ts",
     "./untrusted": "./src/untrusted.ts",
     "./fixSearch": "./src/fixSearch.ts",
-    "./github": "./src/github/card.ts"
+    "./github": "./src/github/card.ts",
+    "./integrity": "./src/untrusted/prIntegrity.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "claims-smoke": "tsx src/claimsSmoke.ts",
-    "card-smoke": "tsx src/cardSmoke.ts"
+    "card-smoke": "tsx src/cardSmoke.ts",
+    "integrity-smoke": "tsx src/integritySmoke.ts"
   },
   "dependencies": {
     "@actions/core": "1.11.1",
     "@actions/github": "8.0.1",
     "@signalkiln/core": "workspace:*",
     "@signalkiln/llm": "workspace:*",
-    "@signalkiln/replay": "workspace:*"
+    "@signalkiln/replay": "workspace:*",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

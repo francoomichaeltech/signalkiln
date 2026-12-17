@@ -215,6 +215,9 @@ importers:
       '@signalkiln/replay':
         specifier: workspace:*
         version: link:../replay
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: ^22.20.8
