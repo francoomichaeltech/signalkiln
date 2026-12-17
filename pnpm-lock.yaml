@@ -203,6 +203,9 @@ importers:
       '@signalkiln/llm':
         specifier: workspace:*
         version: link:../llm
+      '@signalkiln/replay':
+        specifier: workspace:*
+        version: link:../replay
     devDependencies:
       '@types/node':
         specifier: ^22.20.8

@@ -10,11 +10,13 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "claims-smoke": "tsx src/claimsSmoke.ts"
+    "claims-smoke": "tsx src/claimsSmoke.ts",
+    "card-smoke": "tsx src/cardSmoke.ts"
   },
   "dependencies": {
     "@signalkiln/core": "workspace:*",
-    "@signalkiln/llm": "workspace:*"
+    "@signalkiln/llm": "workspace:*",
+    "@signalkiln/replay": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

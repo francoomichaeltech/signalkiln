@@ -336,6 +336,14 @@ describe("decideClaimStatus", () => {
     expect(notFound.status).toBe("unverified");
   });
 
+  it("gives unverified, found only in issue templates, for a template_only result", () => {
+    const decision = decideClaimStatus(claim({ kind: "symbol", value: "template_symbol" }), {
+      kind: "template_only",
+    });
+    expect(decision.status).toBe("unverified");
+    expect(decision.reason).toBe("found only in issue templates");
+  });
+
   it("gives unverified with a reason for unsupported and error results", () => {
     const unsupported = decideClaimStatus(claim({ kind: "flag", value: "--watch" }), {
       kind: "unsupported",

@@ -24,6 +24,17 @@ const V2_DATES_PY = `def parse_date(fmt):
 
 const NOTES_MD = "Run with --output=/tmp/x to write results.";
 
+// Contributor-facing templates: they mention symbols and flags, but a claim
+// found only here is not evidence about the project.
+const ISSUE_TEMPLATE_YML = `name: Bug report
+body:
+  - The symbol template_only_symbol crashed
+  - Run with --template-only-flag to reproduce
+  - Related to parse_date
+`;
+
+const PULL_REQUEST_TEMPLATE_MD = "Describe the fix for pull_template_symbol here.";
+
 let repoDir: string;
 let search: RepoSearch;
 
@@ -69,6 +80,8 @@ beforeEach(async () => {
     [
       { path: "utils/dates.py", content: V1_DATES_PY },
       { path: "docs/notes.md", content: NOTES_MD },
+      { path: ".github/ISSUE_TEMPLATE/bug_report.yml", content: ISSUE_TEMPLATE_YML },
+      { path: ".github/PULL_REQUEST_TEMPLATE.md", content: PULL_REQUEST_TEMPLATE_MD },
     ],
     "first release",
   );
@@ -216,6 +229,63 @@ describe("searchClaim", () => {
     if (result.kind === "error") {
       expect(result.message).toContain("201 characters");
     }
+  });
+});
+
+describe("issue template exclusion", () => {
+  it("gives template_only for a symbol found only in an issue template", async () => {
+    const result = await search.searchClaim(
+      claim({ kind: "symbol", value: "template_only_symbol" }),
+      "v1.0.0",
+    );
+    expect(result).toEqual({ kind: "template_only" });
+    const verification = await search.verifyClaims([
+      claim({ kind: "symbol", value: "template_only_symbol" }),
+    ]);
+    expect(verification.claims[0]?.status).toBe("unverified");
+    expect(verification.claims[0]?.reason).toBe("found only in issue templates");
+  });
+
+  it("gives template_only for a flag found only in an issue template", async () => {
+    const result = await search.searchClaim(
+      claim({ kind: "flag", value: "--template-only-flag" }),
+      "v1.0.0",
+    );
+    expect(result).toEqual({ kind: "template_only" });
+    const verification = await search.verifyClaims([
+      claim({ kind: "flag", value: "--template-only-flag" }),
+    ]);
+    expect(verification.claims[0]?.status).toBe("unverified");
+    expect(verification.claims[0]?.reason).toBe("found only in issue templates");
+  });
+
+  it("gives template_only for a file claim naming an issue template itself", async () => {
+    const result = await search.searchClaim(
+      claim({ kind: "file", value: ".github/ISSUE_TEMPLATE/bug_report.yml" }),
+      "v1.0.0",
+    );
+    expect(result).toEqual({ kind: "template_only" });
+  });
+
+  it("gives template_only for a symbol found only in the single-file pull request template", async () => {
+    const result = await search.searchClaim(
+      claim({ kind: "symbol", value: "pull_template_symbol" }),
+      "v1.0.0",
+    );
+    expect(result).toEqual({ kind: "template_only" });
+  });
+
+  it("still finds a symbol that exists in the project and in a template, without the template hit", async () => {
+    // parse_date appears in utils/dates.py and in the issue template; only the
+    // project match counts.
+    const result = await search.searchClaim(
+      claim({ kind: "symbol", value: "parse_date" }),
+      "v1.0.0",
+    );
+    expect(result).toEqual({
+      kind: "found",
+      locations: [{ path: "utils/dates.py", line: 1, role: "definition" }],
+    });
   });
 });
 

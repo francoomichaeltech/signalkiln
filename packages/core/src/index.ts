@@ -89,15 +89,17 @@ export const checkSchema = z.object({
 });
 
 /**
- * A claim together with its evidence and the status decided from that evidence.
+ * A claim together with its evidence and the status decided from that
+ * evidence. The card for a whole issue or pull request is EvidenceCard in
+ * card.ts.
  */
-export interface EvidenceCard {
+export interface ClaimEvidenceCard {
   readonly claim: Claim;
   readonly evidence: ReadonlyArray<Evidence>;
   readonly status: CheckStatus;
 }
 
-export const evidenceCardSchema = z.object({
+export const claimEvidenceCardSchema = z.object({
   claim: claimSchema,
   evidence: z.array(evidenceSchema),
   status: checkStatusSchema,

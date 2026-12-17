@@ -221,6 +221,28 @@ export function createBm25Index(documents: ReadonlyArray<Bm25Document>): Bm25Ind
   };
 }
 
+/**
+ * Builds the corpus quote-share function used by verifyDuplicateProposal: the
+ * fraction of corpus documents whose collapsed text contains the quote, under
+ * the same whitespace-collapsed, case-sensitive rule. Pure.
+ */
+export function createQuoteShare(
+  documents: ReadonlyArray<{ readonly title: string; readonly body: string }>,
+): (quote: string) => number {
+  const texts = documents.map((doc) => collapseWhitespace(`${doc.title}\n${doc.body}`));
+  return (quote: string): number => {
+    const collapsed = collapseWhitespace(quote);
+    if (collapsed === "") {
+      return 1;
+    }
+    if (texts.length === 0) {
+      return 0;
+    }
+    const containing = texts.filter((text) => text.includes(collapsed)).length;
+    return containing / texts.length;
+  };
+}
+
 export const DUPLICATE_SYSTEM_PROMPT = `You decide whether a new bug report duplicates one of the earlier issues listed in the user message.
 Choose at most one candidate by its issue number, or null when none of them is a duplicate.
 quoteNew (at least 20 characters) and quoteCandidate must be passages that state the same fact, error or behaviour in both issues; copy both verbatim.

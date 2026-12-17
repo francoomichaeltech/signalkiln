@@ -13,6 +13,22 @@ const GIT_TIMEOUT_MS = 10_000;
 const GIT_MAX_BUFFER_BYTES = 10 * 1024 * 1024;
 const MAX_TERM_LENGTH = 200;
 
+// Contributor-facing templates, not project files: a claim found only here is
+// not evidence about the project. Each prefix covers the directory form
+// (.github/ISSUE_TEMPLATE/bug.yml) and the single-file form
+// (.github/ISSUE_TEMPLATE.md).
+const TEMPLATE_PATH_PREFIXES: ReadonlyArray<string> = [
+  ".github/ISSUE_TEMPLATE",
+  ".github/PULL_REQUEST_TEMPLATE",
+  ".github/DISCUSSION_TEMPLATE",
+];
+
+function isTemplatePath(path: string): boolean {
+  return TEMPLATE_PATH_PREFIXES.some(
+    (prefix) => path === prefix || path.startsWith(`${prefix}/`) || path.startsWith(`${prefix}.`),
+  );
+}
+
 export interface ResolvedVersion {
   /** The commit the tag points at; every search happens here. */
   readonly ref: string;
@@ -229,7 +245,7 @@ export function createRepoSearch(options: RepoSearchOptions): RepoSearch {
     if (tooLong !== null) {
       return tooLong;
     }
-    if (await objectExistsAt(sha, path)) {
+    if (!isTemplatePath(path) && (await objectExistsAt(sha, path))) {
       return { kind: "found", locations: [{ path, line }] };
     }
     const paths = await listPaths(sha);
@@ -239,9 +255,13 @@ export function createRepoSearch(options: RepoSearchOptions): RepoSearch {
     if (suffixMatches.length === 0) {
       return { kind: "not_found", ref: path };
     }
+    const projectMatches = suffixMatches.filter((candidate) => !isTemplatePath(candidate));
+    if (projectMatches.length === 0) {
+      return { kind: "template_only" };
+    }
     return {
       kind: "found",
-      locations: suffixMatches.map((candidate) => ({ path: candidate, line: null })),
+      locations: projectMatches.map((candidate) => ({ path: candidate, line: null })),
     };
   }
 
@@ -258,7 +278,11 @@ export function createRepoSearch(options: RepoSearchOptions): RepoSearch {
     if (matches.length === 0) {
       return { kind: "not_found", ref: term };
     }
-    const locations = matches
+    const projectMatches = matches.filter((match) => !isTemplatePath(match.path));
+    if (projectMatches.length === 0) {
+      return { kind: "template_only" };
+    }
+    const locations = projectMatches
       .map((match) => ({
         path: match.path,
         line: match.line,
@@ -312,9 +336,13 @@ export function createRepoSearch(options: RepoSearchOptions): RepoSearch {
     if (matches.length === 0) {
       return { kind: "not_found", ref: term };
     }
+    const projectMatches = matches.filter((match) => !isTemplatePath(match.path));
+    if (projectMatches.length === 0) {
+      return { kind: "template_only" };
+    }
     return {
       kind: "found",
-      locations: matches.map((match) => ({ path: match.path, line: match.line })),
+      locations: projectMatches.map((match) => ({ path: match.path, line: match.line })),
     };
   }
 

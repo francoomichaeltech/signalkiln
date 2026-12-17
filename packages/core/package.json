@@ -7,7 +7,9 @@
     ".": "./src/index.ts",
     "./claims": "./src/claims.ts",
     "./dupes": "./src/dupes.ts",
-    "./fixed": "./src/fixed.ts"
+    "./fixed": "./src/fixed.ts",
+    "./card": "./src/card.ts",
+    "./cardMarkdown": "./src/cardMarkdown.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

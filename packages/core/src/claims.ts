@@ -201,6 +201,12 @@ export interface ClaimLocation {
 export type ClaimCheckResult =
   | { readonly kind: "found"; readonly locations: ReadonlyArray<ClaimLocation> }
   | { readonly kind: "not_found"; readonly ref: string }
+  /**
+   * The claim was found only in contributor-facing templates (.github issue,
+   * pull request or discussion templates), never in the project's own files,
+   * so it is not evidence about the project.
+   */
+  | { readonly kind: "template_only" }
   | { readonly kind: "unsupported" }
   | { readonly kind: "error"; readonly message: string };
 
@@ -226,12 +232,20 @@ function toEvidence(claim: Claim, relation: EvidenceRelation, summary: string): 
  * itself to decideStatus: this function only turns the result into evidence.
  *
  * file, symbol, line and flag: found gives verified, not_found gives failed
- * with the ref that was searched. version: a found tag gives verified, a
- * missing tag stays unverified because the version may belong to a dependency,
- * never failed. error claims stay unverified in this step; reproduction
- * confirms them later. unsupported and error results stay unverified.
+ * with the ref that was searched, and template_only gives unverified because
+ * a hit inside contributor-facing templates is not evidence about the
+ * project. version: a found tag gives verified, a missing tag stays unverified
+ * because the version may belong to a dependency, never failed. error claims
+ * stay unverified in this step; reproduction confirms them later. unsupported
+ * and error results stay unverified.
  */
 export function decideClaimStatus(claim: Claim, result: ClaimCheckResult): ClaimStatusDecision {
+  if (result.kind === "template_only") {
+    return {
+      status: decideStatus([]),
+      reason: "found only in issue templates",
+    };
+  }
   if (result.kind === "unsupported") {
     return {
       status: decideStatus([]),

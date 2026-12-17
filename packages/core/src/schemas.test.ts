@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { Claim, EvidenceCard } from "./index.ts";
+import type { Claim, ClaimEvidenceCard } from "./index.ts";
 import {
   checkSchema,
   checkStatusSchema,
+  claimEvidenceCardSchema,
   claimSchema,
-  evidenceCardSchema,
   evidenceSchema,
 } from "./index.ts";
 
@@ -80,9 +80,9 @@ describe("checkStatusSchema", () => {
   });
 });
 
-describe("evidenceCardSchema", () => {
-  it("round-trips a card as an EvidenceCard", () => {
-    const card: EvidenceCard = evidenceCardSchema.parse({
+describe("claimEvidenceCardSchema", () => {
+  it("round-trips a per-claim card as a ClaimEvidenceCard", () => {
+    const card: ClaimEvidenceCard = claimEvidenceCardSchema.parse({
       claim: validClaim,
       evidence: [validEvidence],
       status: "failed",
