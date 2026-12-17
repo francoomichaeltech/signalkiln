@@ -207,16 +207,19 @@ function fixedEvidence(input: FixedCheckInput): ReadonlyArray<EvidenceCardEviden
     ];
   }
   const sha = input.commit ?? "";
-  return [
-    {
-      text:
-        input.releaseTag === null
-          ? "likely fixed, no release contained the commit before the report"
-          : `likely fixed, first released in ${input.releaseTag}`,
-      quote: null,
-      link: { kind: "commit", sha },
-    },
-  ];
+  const entries: EvidenceCardEvidence[] = [];
+  if (input.reason?.startsWith("version ")) {
+    entries.push({ text: input.reason, quote: null, link: null });
+  }
+  entries.push({
+    text:
+      input.releaseTag === null
+        ? "likely fixed, no release contained the commit before the report"
+        : `likely fixed, first released in ${input.releaseTag}`,
+    quote: null,
+    link: { kind: "commit", sha },
+  });
+  return entries;
 }
 
 function duplicateEvidence(input: DuplicateCheckInput): ReadonlyArray<EvidenceCardEvidence> {

@@ -7,7 +7,9 @@ import {
   claimSchema,
   claimsJsonSchema,
   claimsOutputSchema,
+  compactReport,
   decideClaimStatus,
+  fallbackReportedTag,
   filterGroundedClaims,
   normalizePath,
   normalizeSymbol,
@@ -207,6 +209,66 @@ describe("normalizePath", () => {
     expect(normalizePath("src\\utils\\dates.py")).toEqual({
       path: "src/utils/dates.py",
       line: null,
+    });
+  });
+
+  describe("compactReport", () => {
+    it("keeps short fenced blocks unchanged", () => {
+      const report = "Title\n```text\none\ntwo\nthree\n```";
+      expect(compactReport(report, "Bug title")).toBe(`Bug title\n${report}`);
+    });
+
+    it("shortens long fenced blocks and respects the character cap", () => {
+      const longLines = Array.from({ length: 20 }, (_, index) => `line ${index + 1}`).join("\n");
+      const compacted = compactReport(`Prose\n\`\`\`text\n${longLines}\n\`\`\``, "Bug title");
+      expect(compacted).toContain("line 1");
+      expect(compacted).toContain("line 18");
+      expect(compacted).toContain("[11 lines omitted]");
+      expect(compacted.length).toBeLessThanOrEqual(6000);
+
+      const capped = compactReport("x".repeat(7000));
+      expect(capped.length).toBe(6000);
+    });
+
+    it("still verifies a quote from omitted text against the original report", () => {
+      const omittedQuote = "error text from the omitted tail";
+      const omittedLines = [
+        ...Array.from({ length: 10 }, (_, index) => `line ${index + 1}`),
+        omittedQuote,
+        ...Array.from({ length: 10 }, (_, index) => `line ${index + 11}`),
+      ];
+      const report = `\`\`\`text\n${omittedLines.join("\n")}\n\`\`\``;
+      const compacted = compactReport(report);
+      expect(compacted).not.toContain(omittedQuote);
+      const filtered = filterGroundedClaims(report, [
+        {
+          kind: "error",
+          value: omittedQuote,
+          file: null,
+          line: null,
+          quote: omittedQuote,
+        },
+      ]);
+      expect(filtered.kept).toHaveLength(1);
+    });
+  });
+
+  describe("fallbackReportedTag", () => {
+    it("picks the one existing tag found in the report", () => {
+      expect(fallbackReportedTag("Running 22.1.0 failed", ["21.0.0", "22.1.0"]).tag).toBe("22.1.0");
+    });
+
+    it("is Unverified with a reason when two existing tags match", () => {
+      const fallback = fallbackReportedTag("Running 22.1.0 and 23.0.0 failed", [
+        "22.1.0",
+        "23.0.0",
+      ]);
+      expect(fallback.tag).toBeNull();
+      expect(fallback.reason).toContain("Several existing tags");
+    });
+
+    it("is Unverified when no existing tag or no matching tag is present", () => {
+      expect(fallbackReportedTag("Running 99.0.0 failed", ["22.1.0"]).tag).toBeNull();
     });
   });
 

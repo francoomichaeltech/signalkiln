@@ -14,6 +14,8 @@ import {
   type ClaimsOutput,
   claimsJsonSchema,
   claimsOutputSchema,
+  compactReport,
+  fallbackReportedTag,
   filterGroundedClaims,
   normalizePath,
   normalizeSymbol,
@@ -137,7 +139,8 @@ function extractionSummary(extraction: {
 
 async function runClaimsCheck(
   client: LlmClient,
-  report: string,
+  compactedReport: string,
+  fullReport: string,
   repoDir: string,
   budget: { readonly remaining: () => number; readonly take: () => boolean },
 ): Promise<{ readonly input: ClaimsCheckInput; readonly kept: ReadonlyArray<Claim> }> {
@@ -156,7 +159,7 @@ async function runClaimsCheck(
   }
   const extraction = await client.completeJson({
     system: CLAIMS_SYSTEM_PROMPT,
-    user: asUntrustedData("bug report", report),
+    user: asUntrustedData("bug report", compactedReport),
     schemaName: "claims",
     jsonSchema: claimsJsonSchema,
     zodSchema: claimsOutputSchema,
@@ -174,7 +177,7 @@ async function runClaimsCheck(
       kept: [],
     };
   }
-  const filtered = filterGroundedClaims(report, (extraction.data as ClaimsOutput).claims);
+  const filtered = filterGroundedClaims(fullReport, (extraction.data as ClaimsOutput).claims);
   try {
     const verification = await createRepoSearch({ repoDir }).verifyClaims(filtered.kept);
     return {
@@ -221,25 +224,16 @@ async function runFixedCheck(
 ): Promise<FixedCheckInput & { readonly reportedTag: string | null }> {
   const search = createRepoSearch({ repoDir });
   const versionClaim = kept.find((claim) => claim.kind === "version");
-  if (versionClaim === undefined) {
-    return {
-      ran: false,
-      reason: "No version claim was found in the report.",
-      verified: false,
-      commit: null,
-      releaseTag: null,
-      servedModel: null,
-      costUsd: null,
-      reportedTag: null,
-    };
-  }
   let resolvedTag: string;
-  try {
-    const resolved = await search.resolveVersion(versionClaim.value);
-    if (resolved === null) {
+  let fallbackEvidence: string | null = null;
+  if (versionClaim === undefined) {
+    let tags: ReadonlyArray<string>;
+    try {
+      tags = await search.listTags();
+    } catch (error) {
       return {
         ran: false,
-        reason: `The version claim ${versionClaim.value} did not resolve to a tag.`,
+        reason: `The existing tags could not be read: ${messageOf(error)}`,
         verified: false,
         commit: null,
         releaseTag: null,
@@ -248,18 +242,49 @@ async function runFixedCheck(
         reportedTag: null,
       };
     }
-    resolvedTag = resolved.tag;
-  } catch (error) {
-    return {
-      ran: false,
-      reason: `The reported tag could not be resolved: ${messageOf(error)}`,
-      verified: false,
-      commit: null,
-      releaseTag: null,
-      servedModel: null,
-      costUsd: null,
-      reportedTag: null,
-    };
+    const fallback = fallbackReportedTag(report, tags);
+    if (fallback.tag === null) {
+      return {
+        ran: false,
+        reason: fallback.reason,
+        verified: false,
+        commit: null,
+        releaseTag: null,
+        servedModel: null,
+        costUsd: null,
+        reportedTag: null,
+      };
+    }
+    resolvedTag = fallback.tag;
+    fallbackEvidence = fallback.reason;
+  } else {
+    try {
+      const resolved = await search.resolveVersion(versionClaim.value);
+      if (resolved === null) {
+        return {
+          ran: false,
+          reason: `The version claim ${versionClaim.value} did not resolve to a tag.`,
+          verified: false,
+          commit: null,
+          releaseTag: null,
+          servedModel: null,
+          costUsd: null,
+          reportedTag: null,
+        };
+      }
+      resolvedTag = resolved.tag;
+    } catch (error) {
+      return {
+        ran: false,
+        reason: `The reported tag could not be resolved: ${messageOf(error)}`,
+        verified: false,
+        commit: null,
+        releaseTag: null,
+        servedModel: null,
+        costUsd: null,
+        reportedTag: null,
+      };
+    }
   }
   let candidates: FoundFixCandidate[];
   try {
@@ -291,7 +316,10 @@ async function runFixedCheck(
   if (candidates.length === 0) {
     return {
       ran: true,
-      reason: "No fix candidates were found between the reported tag and the report instant.",
+      reason:
+        fallbackEvidence === null
+          ? "No fix candidates were found between the reported tag and the report instant."
+          : `${fallbackEvidence}. No fix candidates were found between the reported tag and the report instant.`,
       verified: false,
       commit: null,
       releaseTag: null,
@@ -350,7 +378,7 @@ async function runFixedCheck(
   }
   return {
     ran: true,
-    reason: null,
+    reason: fallbackEvidence,
     verified: true,
     commit: extraction.data.commit,
     releaseTag:
@@ -536,7 +564,9 @@ export async function run(input: TrustedRunInput): Promise<TrustedRunResult> {
     );
   }
   const reportedAt = input.createdAt ?? new Date().toISOString();
-  const report = `${input.title ?? ""}\n${input.body ?? ""}`;
+  const title = input.title ?? "";
+  const report = `${title}\n${input.body ?? ""}`;
+  const compactedReport = compactReport(input.body ?? "", title);
   const repoDir = input.repoDir ?? process.cwd();
   let llmClient: LlmClient;
   if (input.llmClient !== undefined) {
@@ -554,7 +584,7 @@ export async function run(input: TrustedRunInput): Promise<TrustedRunResult> {
   let fixed: FixedCheckInput & { readonly reportedTag: string | null };
   let duplicate: DuplicateCheckInput;
   try {
-    claims = await runClaimsCheck(llmClient, report, repoDir, budget);
+    claims = await runClaimsCheck(llmClient, compactedReport, report, repoDir, budget);
   } catch (error) {
     claims = {
       input: {

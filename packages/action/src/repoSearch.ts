@@ -59,6 +59,7 @@ export interface RepoSearchOptions {
 
 export interface RepoSearch {
   resolveVersion(version: string): Promise<ResolvedVersion | null>;
+  listTags(): Promise<ReadonlyArray<string>>;
   searchClaim(claim: Claim, ref: string): Promise<ClaimCheckResult>;
   verifyClaims(claims: ReadonlyArray<Claim>): Promise<ClaimsVerification>;
 }
@@ -364,6 +365,14 @@ export function createRepoSearch(options: RepoSearchOptions): RepoSearch {
     return { ref: await resolveCommitRef(tag), tag };
   }
 
+  async function listTags(): Promise<ReadonlyArray<string>> {
+    const stdout = await runGit(["tag", "--list"]);
+    return stdout
+      .split("\n")
+      .map((tag) => tag.trim())
+      .filter((tag) => tag !== "");
+  }
+
   async function searchClaim(claim: Claim, ref: string): Promise<ClaimCheckResult> {
     let sha: string;
     try {
@@ -467,5 +476,5 @@ export function createRepoSearch(options: RepoSearchOptions): RepoSearch {
     return { ref, refReason, claims: verifications };
   }
 
-  return { resolveVersion, searchClaim, verifyClaims };
+  return { resolveVersion, listTags, searchClaim, verifyClaims };
 }
