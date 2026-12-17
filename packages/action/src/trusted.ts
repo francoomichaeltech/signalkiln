@@ -15,7 +15,6 @@ import {
   claimsJsonSchema,
   claimsOutputSchema,
   compactReport,
-  fallbackReportedTag,
   filterGroundedClaims,
   normalizePath,
   normalizeSymbol,
@@ -35,6 +34,8 @@ import {
   fixProposalSchema,
   verifyFixProposal,
 } from "@signalkiln/core/fixed";
+import type { ReportTagResolution } from "@signalkiln/core/reportTags";
+import { resolveFallbackReportedTag } from "@signalkiln/core/reportTags";
 import {
   asUntrustedData,
   createLlmClient,
@@ -48,7 +49,7 @@ import {
   maskIssueRefs,
 } from "./fixSearch.ts";
 import { type GitHubIssueClient, syncLabels, upsertCard } from "./github/card.ts";
-import { createRepoSearch } from "./repoSearch.ts";
+import { createRepoSearch, type RepoSearch } from "./repoSearch.ts";
 
 export interface TrustedIssueRecord {
   readonly number: number;
@@ -226,6 +227,28 @@ async function runClaimsCheck(
   }
 }
 
+export async function resolveTrustedReportedTag(
+  search: RepoSearch,
+  report: string,
+  reportedAt: string,
+  kept: ReadonlyArray<Claim>,
+): Promise<ReportTagResolution | null> {
+  const versionClaim = kept.find((claim) => claim.kind === "version");
+  if (versionClaim !== undefined) {
+    const resolved = await search.resolveVersion(versionClaim.value);
+    if (resolved !== null) {
+      return {
+        tag: resolved.tag,
+        source: `version ${resolved.tag} from the report's claims`,
+        assumed: false,
+        kind: "claim",
+      };
+    }
+  }
+  const tags = await search.listTagDetails();
+  return resolveFallbackReportedTag(report, tags, reportedAt);
+}
+
 async function runFixedCheck(
   client: LlmClient,
   report: string,
@@ -235,74 +258,39 @@ async function runFixedCheck(
   budget: { readonly take: () => boolean },
 ): Promise<FixedCheckInput & { readonly reportedTag: string | null }> {
   const search = createRepoSearch({ repoDir });
-  const versionClaim = kept.find((claim) => claim.kind === "version");
-  let resolvedTag: string;
-  let fallbackEvidence: string | null = null;
-  let reportedTagSource: string | null = null;
   let searchedCommits: number | null = null;
   let sentCandidates: number | null = null;
-  if (versionClaim === undefined) {
-    let tags: ReadonlyArray<string>;
-    try {
-      tags = await search.listTags();
-    } catch (error) {
-      return {
-        ran: false,
-        reason: `The existing tags could not be read: ${messageOf(error)}`,
-        verified: false,
-        commit: null,
-        releaseTag: null,
-        servedModel: null,
-        costUsd: null,
-        reportedTag: null,
-      };
-    }
-    const fallback = fallbackReportedTag(report, tags);
-    if (fallback.tag === null) {
-      return {
-        ran: false,
-        reason: fallback.reason,
-        verified: false,
-        commit: null,
-        releaseTag: null,
-        servedModel: null,
-        costUsd: null,
-        reportedTag: null,
-      };
-    }
-    resolvedTag = fallback.tag;
-    fallbackEvidence = fallback.reason;
-    reportedTagSource = "report text";
-  } else {
-    try {
-      const resolved = await search.resolveVersion(versionClaim.value);
-      if (resolved === null) {
-        return {
-          ran: false,
-          reason: `The version claim ${versionClaim.value} did not resolve to a tag.`,
-          verified: false,
-          commit: null,
-          releaseTag: null,
-          servedModel: null,
-          costUsd: null,
-          reportedTag: null,
-        };
-      }
-      resolvedTag = resolved.tag;
-      reportedTagSource = `version claim ${versionClaim.value}`;
-    } catch (error) {
-      return {
-        ran: false,
-        reason: `The reported tag could not be resolved: ${messageOf(error)}`,
-        verified: false,
-        commit: null,
-        releaseTag: null,
-        servedModel: null,
-        costUsd: null,
-        reportedTag: null,
-      };
-    }
+  let resolution: ReportTagResolution | null;
+  try {
+    resolution = await resolveTrustedReportedTag(search, report, reportedAt, kept);
+  } catch (error) {
+    return {
+      ran: false,
+      reason: `The reported tag could not be resolved: ${messageOf(error)}`,
+      verified: false,
+      commit: null,
+      releaseTag: null,
+      servedModel: null,
+      costUsd: null,
+      reportedTag: null,
+    };
   }
+  if (resolution === null) {
+    return {
+      ran: false,
+      reason: "No existing release tag was created before the report time.",
+      verified: false,
+      commit: null,
+      releaseTag: null,
+      servedModel: null,
+      costUsd: null,
+      reportedTag: null,
+    };
+  }
+  const resolvedTag = resolution.tag;
+  const fallbackEvidence = resolution.source;
+  const reportedTagSource = resolution.source;
+  const reportedTagAssumed = resolution.assumed;
   let candidates: FoundFixCandidate[];
   try {
     candidates = await findFixCandidates({
@@ -333,6 +321,7 @@ async function runFixedCheck(
       costUsd: null,
       reportedTag: resolvedTag,
       reportedTagSource,
+      reportedTagAssumed,
       searchedCommits,
       sentCandidates,
     };
@@ -351,6 +340,7 @@ async function runFixedCheck(
       costUsd: null,
       reportedTag: resolvedTag,
       reportedTagSource,
+      reportedTagAssumed,
       searchedCommits,
       sentCandidates,
     };
@@ -365,6 +355,7 @@ async function runFixedCheck(
       servedModel: null,
       costUsd: null,
       reportedTag: resolvedTag,
+      reportedTagAssumed,
     };
   }
   const extraction = await client.completeJson({
@@ -385,6 +376,7 @@ async function runFixedCheck(
       ...extractionSummary(extraction),
       reportedTag: resolvedTag,
       reportedTagSource,
+      reportedTagAssumed,
       searchedCommits,
       sentCandidates,
     };
@@ -405,6 +397,7 @@ async function runFixedCheck(
       costUsd: extraction.usage.costUsd,
       reportedTag: resolvedTag,
       reportedTagSource,
+      reportedTagAssumed,
       searchedCommits,
       sentCandidates,
     };
@@ -414,8 +407,10 @@ async function runFixedCheck(
     reason: fallbackEvidence,
     verified: true,
     commit: extraction.data.commit,
-    releaseTag:
-      candidates.find((candidate) => candidate.sha === extraction.data.commit)?.releaseTag ?? null,
+    releaseTag: reportedTagAssumed
+      ? null
+      : (candidates.find((candidate) => candidate.sha === extraction.data.commit)?.releaseTag ??
+        null),
     servedModel: extraction.model,
     costUsd: extraction.usage.costUsd,
     reportedTag: resolvedTag,

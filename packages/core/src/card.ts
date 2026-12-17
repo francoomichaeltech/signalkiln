@@ -96,6 +96,7 @@ export interface FixedCheckInput {
   readonly reportedTagSource?: string | null | undefined;
   readonly searchedCommits?: number | null | undefined;
   readonly sentCandidates?: number | null | undefined;
+  readonly reportedTagAssumed?: boolean | undefined;
 }
 
 export interface DuplicateCheckInput {
@@ -206,13 +207,9 @@ function claimEvidence(input: ClaimsCheckInput): ReadonlyArray<EvidenceCardEvide
 
 function fixedEvidence(input: FixedCheckInput): ReadonlyArray<EvidenceCardEvidence> {
   const entries: EvidenceCardEvidence[] = [];
-  if (input.reportedTag !== null && input.reportedTag !== undefined) {
-    const source =
-      input.reportedTagSource === null || input.reportedTagSource === undefined
-        ? "tag source unknown"
-        : input.reportedTagSource;
+  if (input.reportedTagSource !== null && input.reportedTagSource !== undefined) {
     entries.push({
-      text: `version ${input.reportedTag} found in the report text (${source})`,
+      text: input.reportedTagSource,
       quote: null,
       link: null,
     });
@@ -372,7 +369,7 @@ export function buildEvidenceCard(input: BuildEvidenceCardInput): EvidenceCard {
   // likely-fixed:<tag> or fixed-unreleased: a verified fix proposal.
   if (fixedVerified && input.fixed.commit !== null) {
     labels.push(
-      input.fixed.releaseTag === null
+      input.fixed.reportedTagAssumed === true || input.fixed.releaseTag === null
         ? "fixed-unreleased"
         : `likely-fixed:${input.fixed.releaseTag}`,
     );

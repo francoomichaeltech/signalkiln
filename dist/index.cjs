@@ -44259,6 +44259,7 @@ var trusted_exports = {};
 __export(trusted_exports, {
   createModelBudget: () => createModelBudget,
   main: () => main,
+  resolveTrustedReportedTag: () => resolveTrustedReportedTag,
   run: () => run
 });
 module.exports = __toCommonJS(trusted_exports);
@@ -44328,10 +44329,9 @@ function claimEvidence(input2) {
 }
 function fixedEvidence(input2) {
   const entries = [];
-  if (input2.reportedTag !== null && input2.reportedTag !== void 0) {
-    const source = input2.reportedTagSource === null || input2.reportedTagSource === void 0 ? "tag source unknown" : input2.reportedTagSource;
+  if (input2.reportedTagSource !== null && input2.reportedTagSource !== void 0) {
     entries.push({
-      text: `version ${input2.reportedTag} found in the report text (${source})`,
+      text: input2.reportedTagSource,
       quote: null,
       link: null
     });
@@ -44446,7 +44446,7 @@ function buildEvidenceCard(input2) {
   }
   if (fixedVerified && input2.fixed.commit !== null) {
     labels.push(
-      input2.fixed.releaseTag === null ? "fixed-unreleased" : `likely-fixed:${input2.fixed.releaseTag}`
+      input2.fixed.reportedTagAssumed === true || input2.fixed.releaseTag === null ? "fixed-unreleased" : `likely-fixed:${input2.fixed.releaseTag}`
     );
   }
   if (duplicateVerified) {
@@ -64412,34 +64412,6 @@ ${prose}`;
   }
   return `${combined.slice(0, COMPACT_MAX_CHARACTERS - 3)}...`;
 }
-function escapeRegExp(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-function fallbackReportedTag(report, existingTags) {
-  const matches = /* @__PURE__ */ new Set();
-  for (const tag of existingTags) {
-    if (tag === "") {
-      continue;
-    }
-    const pattern = new RegExp(`(^|[^A-Za-z0-9])${escapeRegExp(tag)}($|[^A-Za-z0-9])`, "m");
-    if (pattern.test(report)) {
-      matches.add(tag);
-    }
-  }
-  if (matches.size === 1) {
-    const tag = [...matches][0];
-    if (tag !== void 0) {
-      return { tag, reason: `version ${tag} found in the report text` };
-    }
-  }
-  if (matches.size === 0) {
-    return { tag: null, reason: "No existing release tag was found in the report text." };
-  }
-  return {
-    tag: null,
-    reason: `Several existing tags matched the report text: ${[...matches].sort().join(", ")}; cannot choose one.`
-  };
-}
 function normalizeSymbol(value) {
   const cleaned = value.replace(/[`'"]/g, "").trim().replace(/^(?:self|this)\./, "").replace(/[.,;:!?]+$/, "").replace(/\([^()]*\)$/, "").replace(/[.,;:!?]+$/, "").trim();
   const name = cleaned.split(".").at(-1) ?? cleaned;
@@ -65046,6 +65018,60 @@ function verifyFixProposal(input2) {
     reason: `Both quotes appear in the cited texts and match each other, so the commit likely fixed the reported bug${commit.releaseTag === null ? " without a release yet" : ` in ${commit.releaseTag}`}.`,
     label
   };
+}
+
+// packages/core/src/reportTags.ts
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function newest(tags) {
+  return [...tags].sort(
+    (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.name.localeCompare(a.name)
+  )[0] ?? null;
+}
+function resolveFallbackReportedTag(report, tags, reportedAt) {
+  const matches = /* @__PURE__ */ new Set();
+  for (const tag of tags) {
+    const pattern = new RegExp(`(^|[^A-Za-z0-9])${escapeRegExp(tag.name)}($|[^A-Za-z0-9])`, "m");
+    if (pattern.test(report)) {
+      matches.add(tag.name);
+    }
+  }
+  const matched = tags.filter((tag) => matches.has(tag.name));
+  if (matched.length === 1) {
+    const tag = matched[0];
+    if (tag !== void 0) {
+      return {
+        tag: tag.name,
+        source: `version ${tag.name} found in the report text`,
+        assumed: false,
+        kind: "single-text"
+      };
+    }
+  }
+  if (matched.length > 1) {
+    const tag = newest(matched);
+    if (tag !== null) {
+      return {
+        tag: tag.name,
+        source: `several versions in the report; searched from the newest, ${tag.name}`,
+        assumed: false,
+        kind: "newest-text"
+      };
+    }
+  }
+  const reportEpoch = Date.parse(reportedAt);
+  const eligible = tags.filter((tag) => Date.parse(tag.createdAt) < reportEpoch);
+  const latest = newest(eligible);
+  if (latest !== null) {
+    return {
+      tag: latest.name,
+      source: `no version in the report; searched from the latest release ${latest.name}, so only fixes not yet released can be found`,
+      assumed: true,
+      kind: "latest-release"
+    };
+  }
+  return null;
 }
 
 // packages/llm/src/config.ts
@@ -66011,6 +66037,22 @@ function createRepoSearch(options) {
     const stdout = await runGit(["tag", "--list"]);
     return stdout.split("\n").map((tag) => tag.trim()).filter((tag) => tag !== "");
   }
+  async function listTagDetails() {
+    const stdout = await runGit([
+      "for-each-ref",
+      "refs/tags",
+      "--format=%(refname:short)%09%(creatordate:iso-strict)"
+    ]);
+    return stdout.split("\n").map((line) => line.trim()).filter((line) => line !== "").map((line) => {
+      const separator = line.indexOf("	");
+      if (separator === -1) {
+        return null;
+      }
+      const name = line.slice(0, separator);
+      const createdAt = line.slice(separator + 1);
+      return name === "" || createdAt === "" ? null : { name, createdAt };
+    }).filter((tag) => tag !== null);
+  }
   async function searchClaim(claim2, ref) {
     let sha;
     try {
@@ -66095,7 +66137,7 @@ function createRepoSearch(options) {
     }
     return { ref, refReason, claims: verifications };
   }
-  return { resolveVersion, listTags, searchClaim, verifyClaims };
+  return { resolveVersion, listTags, listTagDetails, searchClaim, verifyClaims };
 }
 
 // packages/action/src/trusted.ts
@@ -66212,76 +66254,57 @@ async function runClaimsCheck(client, compactedReport, fullReport, repoDir, budg
     };
   }
 }
-async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) {
-  const search = createRepoSearch({ repoDir });
+async function resolveTrustedReportedTag(search, report, reportedAt, kept) {
   const versionClaim = kept.find((claim2) => claim2.kind === "version");
-  let resolvedTag;
-  let fallbackEvidence = null;
-  let reportedTagSource = null;
-  let searchedCommits = null;
-  let sentCandidates = null;
-  if (versionClaim === void 0) {
-    let tags;
-    try {
-      tags = await search.listTags();
-    } catch (error62) {
+  if (versionClaim !== void 0) {
+    const resolved = await search.resolveVersion(versionClaim.value);
+    if (resolved !== null) {
       return {
-        ran: false,
-        reason: `The existing tags could not be read: ${messageOf4(error62)}`,
-        verified: false,
-        commit: null,
-        releaseTag: null,
-        servedModel: null,
-        costUsd: null,
-        reportedTag: null
-      };
-    }
-    const fallback = fallbackReportedTag(report, tags);
-    if (fallback.tag === null) {
-      return {
-        ran: false,
-        reason: fallback.reason,
-        verified: false,
-        commit: null,
-        releaseTag: null,
-        servedModel: null,
-        costUsd: null,
-        reportedTag: null
-      };
-    }
-    resolvedTag = fallback.tag;
-    fallbackEvidence = fallback.reason;
-    reportedTagSource = "report text";
-  } else {
-    try {
-      const resolved = await search.resolveVersion(versionClaim.value);
-      if (resolved === null) {
-        return {
-          ran: false,
-          reason: `The version claim ${versionClaim.value} did not resolve to a tag.`,
-          verified: false,
-          commit: null,
-          releaseTag: null,
-          servedModel: null,
-          costUsd: null,
-          reportedTag: null
-        };
-      }
-      resolvedTag = resolved.tag;
-      reportedTagSource = `version claim ${versionClaim.value}`;
-    } catch (error62) {
-      return {
-        ran: false,
-        reason: `The reported tag could not be resolved: ${messageOf4(error62)}`,
-        verified: false,
-        commit: null,
-        releaseTag: null,
-        servedModel: null,
-        costUsd: null,
-        reportedTag: null
+        tag: resolved.tag,
+        source: `version ${resolved.tag} from the report's claims`,
+        assumed: false,
+        kind: "claim"
       };
     }
   }
+  const tags = await search.listTagDetails();
+  return resolveFallbackReportedTag(report, tags, reportedAt);
+}
+async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) {
+  const search = createRepoSearch({ repoDir });
+  let searchedCommits = null;
+  let sentCandidates = null;
+  let resolution;
+  try {
+    resolution = await resolveTrustedReportedTag(search, report, reportedAt, kept);
+  } catch (error62) {
+    return {
+      ran: false,
+      reason: `The reported tag could not be resolved: ${messageOf4(error62)}`,
+      verified: false,
+      commit: null,
+      releaseTag: null,
+      servedModel: null,
+      costUsd: null,
+      reportedTag: null
+    };
+  }
+  if (resolution === null) {
+    return {
+      ran: false,
+      reason: "No existing release tag was created before the report time.",
+      verified: false,
+      commit: null,
+      releaseTag: null,
+      servedModel: null,
+      costUsd: null,
+      reportedTag: null
+    };
+  }
+  const resolvedTag = resolution.tag;
+  const fallbackEvidence = resolution.source;
+  const reportedTagSource = resolution.source;
+  const reportedTagAssumed = resolution.assumed;
   let candidates;
   try {
     candidates = await findFixCandidates({
@@ -66308,6 +66331,7 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
       costUsd: null,
       reportedTag: resolvedTag,
       reportedTagSource,
+      reportedTagAssumed,
       searchedCommits,
       sentCandidates
     };
@@ -66323,6 +66347,7 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
       costUsd: null,
       reportedTag: resolvedTag,
       reportedTagSource,
+      reportedTagAssumed,
       searchedCommits,
       sentCandidates
     };
@@ -66336,7 +66361,8 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
       releaseTag: null,
       servedModel: null,
       costUsd: null,
-      reportedTag: resolvedTag
+      reportedTag: resolvedTag,
+      reportedTagAssumed
     };
   }
   const extraction = await client.completeJson({
@@ -66357,6 +66383,7 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
       ...extractionSummary(extraction),
       reportedTag: resolvedTag,
       reportedTagSource,
+      reportedTagAssumed,
       searchedCommits,
       sentCandidates
     };
@@ -66377,6 +66404,7 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
       costUsd: extraction.usage.costUsd,
       reportedTag: resolvedTag,
       reportedTagSource,
+      reportedTagAssumed,
       searchedCommits,
       sentCandidates
     };
@@ -66386,7 +66414,7 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
     reason: fallbackEvidence,
     verified: true,
     commit: extraction.data.commit,
-    releaseTag: candidates.find((candidate) => candidate.sha === extraction.data.commit)?.releaseTag ?? null,
+    releaseTag: reportedTagAssumed ? null : candidates.find((candidate) => candidate.sha === extraction.data.commit)?.releaseTag ?? null,
     servedModel: extraction.model,
     costUsd: extraction.usage.costUsd,
     reportedTag: resolvedTag,
@@ -66712,6 +66740,7 @@ if (typeof require !== "undefined" && require.main === module) {
 0 && (module.exports = {
   createModelBudget,
   main,
+  resolveTrustedReportedTag,
   run
 });
 /*! Bundled license information:

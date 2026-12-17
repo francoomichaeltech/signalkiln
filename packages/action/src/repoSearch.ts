@@ -60,6 +60,7 @@ export interface RepoSearchOptions {
 export interface RepoSearch {
   resolveVersion(version: string): Promise<ResolvedVersion | null>;
   listTags(): Promise<ReadonlyArray<string>>;
+  listTagDetails(): Promise<ReadonlyArray<{ readonly name: string; readonly createdAt: string }>>;
   searchClaim(claim: Claim, ref: string): Promise<ClaimCheckResult>;
   verifyClaims(claims: ReadonlyArray<Claim>): Promise<ClaimsVerification>;
 }
@@ -373,6 +374,30 @@ export function createRepoSearch(options: RepoSearchOptions): RepoSearch {
       .filter((tag) => tag !== "");
   }
 
+  async function listTagDetails(): Promise<
+    ReadonlyArray<{ readonly name: string; readonly createdAt: string }>
+  > {
+    const stdout = await runGit([
+      "for-each-ref",
+      "refs/tags",
+      "--format=%(refname:short)%09%(creatordate:iso-strict)",
+    ]);
+    return stdout
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line !== "")
+      .map((line) => {
+        const separator = line.indexOf("\t");
+        if (separator === -1) {
+          return null;
+        }
+        const name = line.slice(0, separator);
+        const createdAt = line.slice(separator + 1);
+        return name === "" || createdAt === "" ? null : { name, createdAt };
+      })
+      .filter((tag): tag is { readonly name: string; readonly createdAt: string } => tag !== null);
+  }
+
   async function searchClaim(claim: Claim, ref: string): Promise<ClaimCheckResult> {
     let sha: string;
     try {
@@ -476,5 +501,5 @@ export function createRepoSearch(options: RepoSearchOptions): RepoSearch {
     return { ref, refReason, claims: verifications };
   }
 
-  return { resolveVersion, listTags, searchClaim, verifyClaims };
+  return { resolveVersion, listTags, listTagDetails, searchClaim, verifyClaims };
 }

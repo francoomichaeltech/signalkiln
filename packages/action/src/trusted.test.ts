@@ -1,7 +1,8 @@
+import type { Claim } from "@signalkiln/core/claims";
 import type { LlmClient } from "@signalkiln/llm";
 import { describe, expect, it, vi } from "vitest";
 import type { GitHubIssueClient } from "./github/card.ts";
-import { createModelBudget, run } from "./trusted.ts";
+import { createModelBudget, resolveTrustedReportedTag, run } from "./trusted.ts";
 
 function githubClient(): GitHubIssueClient {
   return {
@@ -29,6 +30,62 @@ function throwingLlm(): LlmClient {
 }
 
 describe("trusted run", () => {
+  it("resolves tag order a, b, c and d", async () => {
+    const tags = [
+      { name: "v1.0.0", createdAt: "2022-01-01T00:00:00Z" },
+      { name: "v2.0.0", createdAt: "2023-01-01T00:00:00Z" },
+    ];
+    const search = {
+      resolveVersion: vi.fn(async (value: string) =>
+        value === "v2.0.0" ? { ref: "sha", tag: "v2.0.0" } : null,
+      ),
+      listTagDetails: vi.fn(async () => tags),
+      listTags: vi.fn(async () => tags.map((tag) => tag.name)),
+      searchClaim: vi.fn(),
+      verifyClaims: vi.fn(),
+    };
+    const versionClaim: Claim = {
+      kind: "version",
+      value: "v2.0.0",
+      file: null,
+      line: null,
+      quote: "v2.0.0",
+    };
+    const claimResult = await resolveTrustedReportedTag(
+      search,
+      "No version in prose",
+      "2024-01-01T00:00:00Z",
+      [versionClaim],
+    );
+    expect(claimResult?.source).toBe("version v2.0.0 from the report's claims");
+
+    const single = await resolveTrustedReportedTag(
+      search,
+      "Running v2.0.0 fails",
+      "2024-01-01T00:00:00Z",
+      [],
+    );
+    expect(single?.source).toBe("version v2.0.0 found in the report text");
+
+    const several = await resolveTrustedReportedTag(
+      search,
+      "Both v1.0.0 and v2.0.0 fail",
+      "2024-01-01T00:00:00Z",
+      [],
+    );
+    expect(several?.source).toBe(
+      "several versions in the report; searched from the newest, v2.0.0",
+    );
+
+    const assumed = await resolveTrustedReportedTag(
+      search,
+      "The formatter crashes",
+      "2022-06-01T00:00:00Z",
+      [],
+    );
+    expect(assumed?.tag).toBe("v1.0.0");
+    expect(assumed?.assumed).toBe(true);
+  });
   it("retries claim extraction once with a 3,000-character report", async () => {
     const truncated = {
       ok: false as const,

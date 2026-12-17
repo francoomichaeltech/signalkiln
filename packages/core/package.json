@@ -8,6 +8,7 @@
     "./claims": "./src/claims.ts",
     "./dupes": "./src/dupes.ts",
     "./fixed": "./src/fixed.ts",
+    "./reportTags": "./src/reportTags.ts",
     "./card": "./src/card.ts",
     "./cardMarkdown": "./src/cardMarkdown.ts"
   },

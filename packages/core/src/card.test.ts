@@ -426,7 +426,7 @@ describe("buildEvidenceCard", () => {
           verified: false,
           reason: "No fix candidates were found.",
           reportedTag: "22.1.0",
-          reportedTagSource: "report text",
+          reportedTagSource: "version 22.1.0 found in the report text",
           searchedCommits: 1284,
           sentCandidates: 40,
         }),
@@ -453,5 +453,44 @@ describe("buildEvidenceCard", () => {
     expect(card.askBack).toContain("exact command");
     expect(card.askBack).toContain("complete output");
     expect(card.askBack).not.toContain("version");
+  });
+
+  it("keeps an assumed latest-release fix Unverified and never labels it likely-fixed", () => {
+    const card = buildEvidenceCard(
+      input({
+        fixed: fixedInput({
+          ran: true,
+          verified: false,
+          reason: "No fix candidates were found after the assumed latest release.",
+          commit: null,
+          releaseTag: null,
+          reportedTag: "v2.0.0",
+          reportedTagSource:
+            "no version in the report; searched from the latest release v2.0.0, so only fixes not yet released can be found",
+          reportedTagAssumed: true,
+        }),
+      }),
+    );
+    const fixed = card.checks.find((check) => check.id === "already-fixed");
+    expect(fixed?.status).toBe("unverified");
+    expect(card.labels).not.toContain("likely-fixed:v2.0.0");
+  });
+
+  it("only assigns fixed-unreleased for an assumed latest-release fix", () => {
+    const card = buildEvidenceCard(
+      input({
+        fixed: fixedInput({
+          ran: true,
+          verified: true,
+          reason: "fixed without a release",
+          commit: "1234567890abcdef",
+          releaseTag: null,
+          reportedTag: "v2.0.0",
+          reportedTagAssumed: true,
+        }),
+      }),
+    );
+    expect(card.labels).toContain("fixed-unreleased");
+    expect(card.labels.some((label) => label.startsWith("likely-fixed:"))).toBe(false);
   });
 });
