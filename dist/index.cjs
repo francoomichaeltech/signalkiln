@@ -44465,6 +44465,7 @@ function buildEvidenceCard(input2) {
   const claimsUnverified = input2.claims.ran && input2.claims.claims.length > 0 && claimsVerifiedCount === 0;
   const fixedVerified = input2.fixed.ran && input2.fixed.verified;
   const duplicateVerified = input2.duplicate.ran && input2.duplicate.verified;
+  const reproductionVerified = input2.reproduction?.ran === true && input2.reproduction.status === "verified";
   const labels = [];
   if (claimsUnverified) {
     labels.push("claims-unverified");
@@ -44476,6 +44477,9 @@ function buildEvidenceCard(input2) {
   }
   if (duplicateVerified) {
     labels.push("duplicate-candidate");
+  }
+  if (reproductionVerified && input2.reproduction?.label === "verified-repro") {
+    labels.push("verified-repro");
   }
   const nothingVerified = claimsVerifiedCount === 0 && !fixedVerified && !duplicateVerified;
   const nothingFailed = claimsStatus !== "failed";
@@ -44511,7 +44515,30 @@ function buildEvidenceCard(input2) {
         evidence: duplicateEvidence(input2.duplicate),
         servedModel: input2.duplicate.servedModel,
         costUsd: input2.duplicate.costUsd
-      }
+      },
+      ...input2.reproduction === void 0 ? [] : [
+        {
+          id: "reproduction",
+          title: "Reproduction",
+          status: input2.reproduction.status,
+          statusDetail: null,
+          evidence: [
+            {
+              text: [
+                input2.reproduction.reportedTag === null || input2.reproduction.reportedTag === void 0 ? null : `reported tag ${input2.reproduction.reportedTag}`,
+                input2.reproduction.headSha === null || input2.reproduction.headSha === void 0 ? null : `HEAD ${input2.reproduction.headSha.slice(0, 7)}`,
+                input2.reproduction.reportedLastLine === null || input2.reproduction.reportedLastLine === void 0 ? null : `reported last line ${input2.reproduction.reportedLastLine}`,
+                input2.reproduction.headLastLine === null || input2.reproduction.headLastLine === void 0 ? null : `HEAD last line ${input2.reproduction.headLastLine}`,
+                input2.reproduction.reason ?? "The reproduction check did not run."
+              ].filter((text) => text !== null).join("; "),
+              quote: null,
+              link: null
+            }
+          ],
+          servedModel: null,
+          costUsd: null
+        }
+      ]
     ],
     summary: buildSummary(input2),
     labels,
