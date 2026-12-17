@@ -5,6 +5,7 @@ import {
   type FixIssueFacts,
   type FixItemOutcome,
   fixedMetadataSchema,
+  fixedProposalCacheFileName,
   fixedResultsFileName,
   fixInstants,
   issuesWithMergedPr,
@@ -316,6 +317,9 @@ describe("summarizeFixOutcomes", () => {
 });
 
 describe("toFixedMetadata and rescoreFixedMetadata", () => {
+  it("names the proposal cache beside the date", () => {
+    expect(fixedProposalCacheFileName("2026-12-17")).toBe("fixed-2026-12-17-proposals.json");
+  });
   const outcomes = [
     outcome({
       number: 1,

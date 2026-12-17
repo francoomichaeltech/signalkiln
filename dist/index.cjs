@@ -44355,6 +44355,17 @@ function fixedEvidence(input2) {
     });
   }
   if (!input2.ran || !input2.verified) {
+    if (input2.proposalCommit !== null && input2.proposalCommit !== void 0) {
+      const subject = input2.proposalSubject === null || input2.proposalSubject === void 0 ? "" : ` ${input2.proposalSubject}`;
+      const shared = input2.proposalSharedWords === void 0 ? null : input2.proposalSharedWords;
+      const sharedText = shared === null ? "" : `; shared ${shared.length} content word${shared.length === 1 ? "" : "s"} (${shared.join(", ") || "none"}), 2 required`;
+      entries.push({
+        text: `proposed ${input2.proposalCommit.slice(0, 7)}${subject}; rejected: ${input2.reason ?? "the proposal could not be verified"}${sharedText}`,
+        quote: null,
+        link: null
+      });
+      return entries;
+    }
     entries.push({
       text: input2.reason ?? "The already-fixed check did not run.",
       quote: null,
@@ -44387,6 +44398,9 @@ function plural(count, noun) {
 }
 function claimsSummaryClause(input2) {
   if (!input2.ran) {
+    return null;
+  }
+  if (input2.claims.length === 0) {
     return null;
   }
   const verified = countByStatus(input2.claims, "verified");
@@ -44448,7 +44462,7 @@ function buildEvidenceCard(input2) {
   const claimsStatus = claimsCheckStatus(input2.claims);
   const claimsVerifiedCount = countByStatus(input2.claims.claims, "verified");
   const checkedCount = input2.claims.claims.filter((claim2) => claim2.checkable).length;
-  const claimsUnverified = input2.claims.ran && claimsVerifiedCount === 0;
+  const claimsUnverified = input2.claims.ran && input2.claims.claims.length > 0 && claimsVerifiedCount === 0;
   const fixedVerified = input2.fixed.ran && input2.fixed.verified;
   const duplicateVerified = input2.duplicate.ran && input2.duplicate.verified;
   const labels = [];
@@ -64927,19 +64941,54 @@ function contentTokens(text) {
   }
   return tokens;
 }
+function fixWordVariants(word) {
+  const variants = /* @__PURE__ */ new Set();
+  variants.add(word);
+  for (const suffix of ["ing", "ed", "es", "s"]) {
+    if (word.length > suffix.length + 2 && word.endsWith(suffix)) {
+      const stripped = word.slice(0, -suffix.length);
+      if (stripped.length >= 3) {
+        variants.add(stripped);
+      }
+    }
+  }
+  if (word.startsWith("re") && word.length > 5) {
+    variants.add(word.slice(2));
+  }
+  return variants;
+}
+function fixWordsMatch(left, right) {
+  if (left === right) {
+    return true;
+  }
+  const leftVariants = fixWordVariants(left);
+  const rightVariants = fixWordVariants(right);
+  for (const variant of leftVariants) {
+    if (rightVariants.has(variant)) {
+      return true;
+    }
+  }
+  return false;
+}
+function sharedFixContentWords(quoteReport, quoteCommit) {
+  const report = contentTokens(quoteReport);
+  const commit = contentTokens(quoteCommit);
+  const shared = [];
+  for (const word of report) {
+    for (const candidate of commit) {
+      if (fixWordsMatch(word, candidate)) {
+        shared.push(word);
+        break;
+      }
+    }
+  }
+  return [...new Set(shared)].sort();
+}
 function fixQuotesMatch(quoteReport, quoteCommit) {
   if (quotesMatch(quoteReport, quoteCommit)) {
     return true;
   }
-  const reportTokens = contentTokens(quoteReport);
-  const commitTokens = contentTokens(quoteCommit);
-  let shared = 0;
-  for (const token of reportTokens) {
-    if (commitTokens.has(token)) {
-      shared += 1;
-    }
-  }
-  return shared >= MIN_SHARED_CONTENT_TOKENS;
+  return sharedFixContentWords(quoteReport, quoteCommit).length >= MIN_SHARED_CONTENT_TOKENS;
 }
 var FIXED_SYSTEM_PROMPT = `You decide whether any commit from the given list fixed the bug described in the report.
 Choose at most one commit SHA from the list, or null when none of them fixed it.
@@ -66411,6 +66460,8 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
     candidates
   });
   if (verification.status !== "verified") {
+    const proposedCandidate = extraction.data.commit === null ? null : candidates.find((candidate) => candidate.sha === extraction.data.commit);
+    const sharedWords = extraction.data.quoteReport !== null && extraction.data.quoteCommit !== null ? sharedFixContentWords(extraction.data.quoteReport, extraction.data.quoteCommit) : void 0;
     return {
       ran: true,
       reason: verification.reason,
@@ -66423,7 +66474,10 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
       reportedTagSource,
       reportedTagAssumed,
       searchedCommits,
-      sentCandidates
+      sentCandidates,
+      proposalCommit: extraction.data.commit,
+      proposalSubject: proposedCandidate?.subject ?? null,
+      proposalSharedWords: sharedWords
     };
   }
   return {

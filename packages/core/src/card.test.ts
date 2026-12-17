@@ -526,5 +526,27 @@ describe("buildEvidenceCard", () => {
     expect(claims?.evidence.map((entry) => entry.text)).toContain(
       "no checkable claims in the report",
     );
+    expect(card.labels).not.toContain("claims-unverified");
+    expect(card.summary).not.toContain("No claims verified");
+  });
+
+  it("shows a rejected fix proposal with SHA, subject and shared words", () => {
+    const card = buildEvidenceCard(
+      input({
+        fixed: fixedInput({
+          ran: true,
+          verified: false,
+          reason: "quotes do not match",
+          proposalCommit: "7d21b9b1234567890",
+          proposalSubject: "Warn before formatting the filesystem root",
+          proposalSharedWords: ["root"],
+        }),
+      }),
+    );
+    const evidence = card.checks.find((check) => check.id === "already-fixed")?.evidence ?? [];
+    expect(evidence.map((entry) => entry.text).join(" ")).toContain("proposed 7d21b9b");
+    expect(evidence.map((entry) => entry.text).join(" ")).toContain("Warn before formatting");
+    expect(evidence.map((entry) => entry.text).join(" ")).toContain("1 content word");
+    expect(card.labels).not.toContain("likely-fixed:");
   });
 });

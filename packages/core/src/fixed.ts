@@ -84,6 +84,53 @@ function contentTokens(text: string): ReadonlySet<string> {
   return tokens;
 }
 
+function fixWordVariants(word: string): ReadonlySet<string> {
+  const variants = new Set<string>();
+  variants.add(word);
+  for (const suffix of ["ing", "ed", "es", "s"] as const) {
+    if (word.length > suffix.length + 2 && word.endsWith(suffix)) {
+      const stripped = word.slice(0, -suffix.length);
+      if (stripped.length >= 3) {
+        variants.add(stripped);
+      }
+    }
+  }
+  if (word.startsWith("re") && word.length > 5) {
+    variants.add(word.slice(2));
+  }
+  return variants;
+}
+
+function fixWordsMatch(left: string, right: string): boolean {
+  if (left === right) {
+    return true;
+  }
+  const leftVariants = fixWordVariants(left);
+  const rightVariants = fixWordVariants(right);
+  for (const variant of leftVariants) {
+    if (rightVariants.has(variant)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Shared content words used only by fix quote matching. */
+export function sharedFixContentWords(quoteReport: string, quoteCommit: string): string[] {
+  const report = contentTokens(quoteReport);
+  const commit = contentTokens(quoteCommit);
+  const shared: string[] = [];
+  for (const word of report) {
+    for (const candidate of commit) {
+      if (fixWordsMatch(word, candidate)) {
+        shared.push(word);
+        break;
+      }
+    }
+  }
+  return [...new Set(shared)].sort();
+}
+
 /**
  * Checks that two fix quotes describe the same fix. True when quotesMatch
  * passes, or when the quotes share at least 2 distinct content tokens:
@@ -95,15 +142,7 @@ export function fixQuotesMatch(quoteReport: string, quoteCommit: string): boolea
   if (quotesMatch(quoteReport, quoteCommit)) {
     return true;
   }
-  const reportTokens = contentTokens(quoteReport);
-  const commitTokens = contentTokens(quoteCommit);
-  let shared = 0;
-  for (const token of reportTokens) {
-    if (commitTokens.has(token)) {
-      shared += 1;
-    }
-  }
-  return shared >= MIN_SHARED_CONTENT_TOKENS;
+  return sharedFixContentWords(quoteReport, quoteCommit).length >= MIN_SHARED_CONTENT_TOKENS;
 }
 
 export const FIXED_SYSTEM_PROMPT = `You decide whether any commit from the given list fixed the bug described in the report.

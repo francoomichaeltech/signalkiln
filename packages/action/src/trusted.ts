@@ -32,6 +32,7 @@ import {
   FIXED_SYSTEM_PROMPT,
   fixProposalJsonSchema,
   fixProposalSchema,
+  sharedFixContentWords,
   verifyFixProposal,
 } from "@signalkiln/core/fixed";
 import type { ReportTagResolution } from "@signalkiln/core/reportTags";
@@ -387,6 +388,14 @@ async function runFixedCheck(
     candidates,
   });
   if (verification.status !== "verified") {
+    const proposedCandidate =
+      extraction.data.commit === null
+        ? null
+        : candidates.find((candidate) => candidate.sha === extraction.data.commit);
+    const sharedWords =
+      extraction.data.quoteReport !== null && extraction.data.quoteCommit !== null
+        ? sharedFixContentWords(extraction.data.quoteReport, extraction.data.quoteCommit)
+        : undefined;
     return {
       ran: true,
       reason: verification.reason,
@@ -400,6 +409,9 @@ async function runFixedCheck(
       reportedTagAssumed,
       searchedCommits,
       sentCandidates,
+      proposalCommit: extraction.data.commit,
+      proposalSubject: proposedCandidate?.subject ?? null,
+      proposalSharedWords: sharedWords,
     };
   }
   return {

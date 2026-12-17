@@ -524,11 +524,41 @@ function outcomeFromMetadata(issue: SavedFixedIssue): FixItemOutcome {
  * Recomputes all metrics from a saved results file without git or model
  * calls. Pure: the file content is already validated by fixedMetadataSchema.
  */
-export function rescoreFixedMetadata(metadata: SavedFixedMetadata): {
+export function rescoreFixedMetadata(
+  metadata: SavedFixedMetadata,
+  proposalCache?: FixedProposalCache | null,
+): {
   readonly issues: ReadonlyArray<FixItemOutcome>;
   readonly metrics: FixMetrics;
 } {
-  const issues = metadata.issues.map(outcomeFromMetadata);
+  const proposals =
+    proposalCache?.proposals.reduce(
+      (map, proposal) => {
+        map.set(proposal.number, proposal);
+        return map;
+      },
+      new Map<
+        number,
+        {
+          readonly sha: string | null;
+          readonly quoteReport: string | null;
+          readonly quoteCommit: string | null;
+        }
+      >(),
+    ) ?? null;
+  const issues = metadata.issues.map((issue) => {
+    const outcome = outcomeFromMetadata(issue);
+    const proposal = proposals?.get(issue.number);
+    if (proposal === undefined) {
+      return outcome;
+    }
+    return {
+      ...outcome,
+      proposalCommit: proposal.sha,
+      quoteReport: proposal.quoteReport,
+      quoteCommit: proposal.quoteCommit,
+    };
+  });
   return { issues, metrics: summarizeFixOutcomes(issues) };
 }
 
@@ -539,4 +569,21 @@ export function rescoreFixedMetadata(metadata: SavedFixedMetadata): {
  */
 export function fixedResultsFileName(date: string, mode: FixMode): string {
   return `fixed-${date}-${mode}.json`;
+}
+
+export const fixedProposalCacheSchema = z.object({
+  date: z.string(),
+  proposals: z.array(
+    z.object({
+      number: z.number().int().positive(),
+      sha: z.string().nullable(),
+      quoteReport: z.string().nullable(),
+      quoteCommit: z.string().nullable(),
+    }),
+  ),
+});
+export type FixedProposalCache = z.output<typeof fixedProposalCacheSchema>;
+
+export function fixedProposalCacheFileName(date: string): string {
+  return `fixed-${date}-proposals.json`;
 }

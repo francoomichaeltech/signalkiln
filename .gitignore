@@ -123,6 +123,9 @@ out
 # Firebase cache directory
 .firebase/
 
+# SignalKiln fixed-eval model proposals
+/eval/cache/fixed-*-proposals.json
+
 # TernJS port file
 .tern-port
 

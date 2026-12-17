@@ -19,6 +19,8 @@ import {
   type FixMode,
   type FixReasonCode,
   fixedMetadataSchema,
+  fixedProposalCacheFileName,
+  fixedProposalCacheSchema,
   fixedResultsFileName,
   fixInstants,
   issuesWithMergedPr,
@@ -302,6 +304,8 @@ async function evaluateCase(
           costUsd: extraction.usage.costUsd,
         };
         proposalCommit = extraction.data.commit;
+        quoteReport = extraction.data.quoteReport;
+        quoteCommit = extraction.data.quoteCommit;
         noCommit = extraction.data.commit === null;
         const verification = verifyFixProposal({
           proposal: extraction.data,
@@ -315,9 +319,6 @@ async function evaluateCase(
           flagged = true;
           flaggedCommit = extraction.data.commit;
           flaggedLabel = verification.label;
-          // Printed for review but never written to the results file.
-          quoteReport = extraction.data.quoteReport;
-          quoteCommit = extraction.data.quoteCommit;
         }
       }
     }
@@ -498,7 +499,18 @@ async function rescoreCommand(requestedPath: string, force: boolean): Promise<nu
     return 1;
   }
   const saved = parsed.data;
-  const rescored = rescoreFixedMetadata(saved);
+  let proposalCache = null;
+  const cachePath = join(REPO_ROOT, "eval", "cache", fixedProposalCacheFileName(saved.date));
+  try {
+    const cacheContent = await readFile(cachePath, "utf8");
+    const cacheParsed = fixedProposalCacheSchema.safeParse(JSON.parse(cacheContent));
+    if (cacheParsed.success) {
+      proposalCache = cacheParsed.data;
+    }
+  } catch {
+    proposalCache = null;
+  }
+  const rescored = rescoreFixedMetadata(saved, proposalCache);
   printOutcomes(rescored.issues);
   printMetrics(rescored.metrics);
   if (force) {
@@ -645,6 +657,25 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
         options.seed,
         outcomes,
       ),
+      null,
+      2,
+    )}\n`,
+    "utf8",
+  );
+  const cachePath = join(REPO_ROOT, "eval", "cache", fixedProposalCacheFileName(date));
+  await mkdir(dirname(cachePath), { recursive: true });
+  await writeFile(
+    cachePath,
+    `${JSON.stringify(
+      {
+        date,
+        proposals: outcomes.map((outcome) => ({
+          number: outcome.number,
+          sha: outcome.proposalCommit,
+          quoteReport: outcome.quoteReport,
+          quoteCommit: outcome.quoteCommit,
+        })),
+      },
       null,
       2,
     )}\n`,

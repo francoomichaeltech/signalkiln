@@ -97,6 +97,9 @@ export interface FixedCheckInput {
   readonly searchedCommits?: number | null | undefined;
   readonly sentCandidates?: number | null | undefined;
   readonly reportedTagAssumed?: boolean | undefined;
+  readonly proposalCommit?: string | null | undefined;
+  readonly proposalSubject?: string | null | undefined;
+  readonly proposalSharedWords?: ReadonlyArray<string> | undefined;
 }
 
 export interface DuplicateCheckInput {
@@ -244,6 +247,26 @@ function fixedEvidence(input: FixedCheckInput): ReadonlyArray<EvidenceCardEviden
     });
   }
   if (!input.ran || !input.verified) {
+    if (input.proposalCommit !== null && input.proposalCommit !== undefined) {
+      const subject =
+        input.proposalSubject === null || input.proposalSubject === undefined
+          ? ""
+          : ` ${input.proposalSubject}`;
+      const shared = input.proposalSharedWords === undefined ? null : input.proposalSharedWords;
+      const sharedText =
+        shared === null
+          ? ""
+          : `; shared ${shared.length} content word${shared.length === 1 ? "" : "s"} ` +
+            `(${shared.join(", ") || "none"}), 2 required`;
+      entries.push({
+        text:
+          `proposed ${input.proposalCommit.slice(0, 7)}${subject}; rejected: ` +
+          `${input.reason ?? "the proposal could not be verified"}${sharedText}`,
+        quote: null,
+        link: null,
+      });
+      return entries;
+    }
     entries.push({
       text: input.reason ?? "The already-fixed check did not run.",
       quote: null,
@@ -282,6 +305,9 @@ function plural(count: number, noun: string): string {
 
 function claimsSummaryClause(input: ClaimsCheckInput): string | null {
   if (!input.ran) {
+    return null;
+  }
+  if (input.claims.length === 0) {
     return null;
   }
   const verified = countByStatus(input.claims, "verified");
@@ -368,7 +394,8 @@ export function buildEvidenceCard(input: BuildEvidenceCardInput): EvidenceCard {
   const claimsStatus = claimsCheckStatus(input.claims);
   const claimsVerifiedCount = countByStatus(input.claims.claims, "verified");
   const checkedCount = input.claims.claims.filter((claim) => claim.checkable).length;
-  const claimsUnverified = input.claims.ran && claimsVerifiedCount === 0;
+  const claimsUnverified =
+    input.claims.ran && input.claims.claims.length > 0 && claimsVerifiedCount === 0;
   const fixedVerified = input.fixed.ran && input.fixed.verified;
   const duplicateVerified = input.duplicate.ran && input.duplicate.verified;
 

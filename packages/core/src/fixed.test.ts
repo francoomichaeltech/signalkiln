@@ -8,6 +8,7 @@ import {
   fixProposalJsonSchema,
   fixProposalSchema,
   fixQuotesMatch,
+  sharedFixContentWords,
   verifyFixProposal,
 } from "./fixed.ts";
 
@@ -86,6 +87,30 @@ function proposal(overrides: Partial<FixProposal>): FixProposal {
 function verify(overrides: Partial<FixProposal>, candidates = [FIXED_CANDIDATE]) {
   return verifyFixProposal({ proposal: proposal(overrides), reportText: REPORT, candidates });
 }
+
+describe("fix quote word variants", () => {
+  it("matches warning/warn and reformat/formatting with root", () => {
+    expect(fixQuotesMatch("warn before formatting root", "warning before reformatting root")).toBe(
+      true,
+    );
+    expect(
+      sharedFixContentWords(
+        "warn before formatting root",
+        "warning before reformatting root",
+      ).sort(),
+    ).toEqual(["formatting", "root", "warn"]);
+  });
+
+  it("does not match unrelated content words", () => {
+    expect(fixQuotesMatch("warning before parsing root", "formatting database output")).toBe(false);
+  });
+
+  it("does not count stopwords", () => {
+    expect(sharedFixContentWords("the issue with this report", "the bug with that commit")).toEqual(
+      [],
+    );
+  });
+});
 
 describe("fix proposal schema pair", () => {
   const ajv = new Ajv({ allErrors: true });
