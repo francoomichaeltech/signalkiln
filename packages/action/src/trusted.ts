@@ -60,6 +60,7 @@ export interface TrustedIssueRecord {
 export interface TrustedRunInput {
   readonly repository: string;
   readonly issueNumber: number;
+  readonly botLogin?: string | undefined;
   readonly title?: string | undefined;
   readonly body?: string | null | undefined;
   readonly createdAt?: string | undefined;
@@ -618,6 +619,7 @@ export async function run(input: TrustedRunInput): Promise<TrustedRunResult> {
       repo,
       issueNumber: input.issueNumber,
       markdown,
+      botLogin: input.botLogin,
     });
     await syncLabels(input.githubClient, {
       owner,
@@ -645,6 +647,7 @@ export async function main(): Promise<void> {
     const baseUrl = core.getInput("base-url");
     const model = core.getInput("model");
     const responseFormat = core.getInput("response-format");
+    const botLogin = core.getInput("bot-login");
     const githubToken = core.getInput("github-token") || process.env.GITHUB_TOKEN || "";
     process.env.SIGNALKILN_LLM_API_KEY = apiKey;
     if (baseUrl !== "") process.env.SIGNALKILN_LLM_BASE_URL = baseUrl;
@@ -685,6 +688,7 @@ export async function main(): Promise<void> {
       createdAt: issue.created_at,
       bot: isBot(issue),
       isPullRequest: false,
+      botLogin: botLogin === "" ? undefined : botLogin,
       defaultBranch: repository.default_branch,
       repoUrl: repository.html_url,
       githubClient: octokit.rest as unknown as GitHubIssueClient,

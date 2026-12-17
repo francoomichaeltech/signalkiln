@@ -69,20 +69,71 @@ export interface UpsertCardInput {
   readonly repo: string;
   readonly issueNumber: number;
   readonly markdown: string;
+  readonly botLogin?: string | undefined;
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function statusOf(error: unknown): number | null {
+  if (typeof error !== "object" || error === null) {
+    return null;
+  }
+  if ("status" in error && typeof error.status === "number") {
+    return error.status;
+  }
+  if ("response" in error && typeof error.response === "object" && error.response !== null) {
+    const response = error.response as { readonly status?: unknown };
+    return typeof response.status === "number" ? response.status : null;
+  }
+  return null;
+}
+
+function isIntegrationForbidden(error: unknown): boolean {
+  return (
+    statusOf(error) === 403 || messageOf(error).includes("Resource not accessible by integration")
+  );
+}
+
+async function commentAuthorIdentity(
+  client: GitHubIssueClient,
+  botLogin: string | undefined,
+): Promise<string> {
+  if (botLogin !== undefined && botLogin.trim() !== "") {
+    return botLogin.trim();
+  }
+  try {
+    const identity = await client.users.getAuthenticated();
+    return identity.data.login;
+  } catch (error) {
+    if (isIntegrationForbidden(error)) {
+      return "github-actions[bot]";
+    }
+    throw new Error(
+      `GitHub API call GET /user failed: ${messageOf(error)}. This call needs the token to read the authenticated user; configure bot-login or grant read access.`,
+    );
+  }
 }
 
 /** Posts the Evidence Card once, or updates the token-owned existing card. */
 export async function upsertCard(client: GitHubIssueClient, input: UpsertCardInput): Promise<void> {
-  const identity = await client.users.getAuthenticated();
-  const login = identity.data.login;
+  const login = await commentAuthorIdentity(client, input.botLogin);
   for (let page = 1; ; page += 1) {
-    const response = await client.issues.listComments({
-      owner: input.owner,
-      repo: input.repo,
-      issue_number: input.issueNumber,
-      per_page: 100,
-      page,
-    });
+    let response: Awaited<ReturnType<GitHubIssueClient["issues"]["listComments"]>>;
+    try {
+      response = await client.issues.listComments({
+        owner: input.owner,
+        repo: input.repo,
+        issue_number: input.issueNumber,
+        per_page: 100,
+        page,
+      });
+    } catch (error) {
+      throw new Error(
+        `GitHub API call GET /repos/${input.owner}/${input.repo}/issues/${input.issueNumber}/comments failed: ${messageOf(error)}. It needs issues: read.`,
+      );
+    }
     const existing = response.data.find(
       (comment) =>
         comment.user?.login === login &&
@@ -90,24 +141,36 @@ export async function upsertCard(client: GitHubIssueClient, input: UpsertCardInp
         comment.body.startsWith(EVIDENCE_CARD_MARKER),
     );
     if (existing !== undefined) {
-      await client.issues.updateComment({
-        owner: input.owner,
-        repo: input.repo,
-        comment_id: existing.id,
-        body: input.markdown,
-      });
+      try {
+        await client.issues.updateComment({
+          owner: input.owner,
+          repo: input.repo,
+          comment_id: existing.id,
+          body: input.markdown,
+        });
+      } catch (error) {
+        throw new Error(
+          `GitHub API call PATCH /repos/${input.owner}/${input.repo}/issues/comments/${existing.id} failed: ${messageOf(error)}. It needs issues: write.`,
+        );
+      }
       return;
     }
     if (response.data.length < 100) {
       break;
     }
   }
-  await client.issues.createComment({
-    owner: input.owner,
-    repo: input.repo,
-    issue_number: input.issueNumber,
-    body: input.markdown,
-  });
+  try {
+    await client.issues.createComment({
+      owner: input.owner,
+      repo: input.repo,
+      issue_number: input.issueNumber,
+      body: input.markdown,
+    });
+  } catch (error) {
+    throw new Error(
+      `GitHub API call POST /repos/${input.owner}/${input.repo}/issues/${input.issueNumber}/comments failed: ${messageOf(error)}. It needs issues: write.`,
+    );
+  }
 }
 
 export interface SyncLabelsInput {
@@ -124,21 +187,34 @@ function labelName(label: { readonly name: string } | string): string {
 /** Adds card labels and removes stale managed labels without touching maintainer labels. */
 export async function syncLabels(client: GitHubIssueClient, input: SyncLabelsInput): Promise<void> {
   const desired = new Set(input.labels);
-  const response = await client.issues.listLabelsOnIssue({
-    owner: input.owner,
-    repo: input.repo,
-    issue_number: input.issueNumber,
-  });
+  let response: Awaited<ReturnType<GitHubIssueClient["issues"]["listLabelsOnIssue"]>>;
+  try {
+    response = await client.issues.listLabelsOnIssue({
+      owner: input.owner,
+      repo: input.repo,
+      issue_number: input.issueNumber,
+    });
+  } catch (error) {
+    throw new Error(
+      `GitHub API call GET /repos/${input.owner}/${input.repo}/issues/${input.issueNumber}/labels failed: ${messageOf(error)}. It needs issues: read.`,
+    );
+  }
 
   for (const label of response.data) {
     const name = labelName(label);
     if (isManagedLabel(name) && !desired.has(name)) {
-      await client.issues.removeLabel({
-        owner: input.owner,
-        repo: input.repo,
-        issue_number: input.issueNumber,
-        name,
-      });
+      try {
+        await client.issues.removeLabel({
+          owner: input.owner,
+          repo: input.repo,
+          issue_number: input.issueNumber,
+          name,
+        });
+      } catch (error) {
+        throw new Error(
+          `GitHub API call DELETE /repos/${input.owner}/${input.repo}/issues/${input.issueNumber}/labels/${encodeURIComponent(name)} failed: ${messageOf(error)}. It needs issues: write.`,
+        );
+      }
     }
   }
 
@@ -151,22 +227,40 @@ export async function syncLabels(client: GitHubIssueClient, input: SyncLabelsInp
   for (const label of missing) {
     try {
       await client.issues.getLabel({ owner: input.owner, repo: input.repo, name: label });
-    } catch {
-      await client.issues.createLabel({
-        owner: input.owner,
-        repo: input.repo,
-        name: label,
-        color: "ededed",
-        description: "Managed by SignalKiln evidence checks",
-      });
+    } catch (error) {
+      const detail = messageOf(error).toLowerCase();
+      if (statusOf(error) !== 404 && !detail.includes("not found") && !detail.includes("missing")) {
+        throw new Error(
+          `GitHub API call GET /repos/${input.owner}/${input.repo}/labels/${encodeURIComponent(label)} failed: ${messageOf(error)}. It needs issues: read.`,
+        );
+      }
+      try {
+        await client.issues.createLabel({
+          owner: input.owner,
+          repo: input.repo,
+          name: label,
+          color: "ededed",
+          description: "Managed by SignalKiln evidence checks",
+        });
+      } catch (createError) {
+        throw new Error(
+          `GitHub API call POST /repos/${input.owner}/${input.repo}/labels failed: ${messageOf(createError)}. It needs issues: write.`,
+        );
+      }
     }
   }
   if (missing.length > 0) {
-    await client.issues.addLabels({
-      owner: input.owner,
-      repo: input.repo,
-      issue_number: input.issueNumber,
-      labels: missing,
-    });
+    try {
+      await client.issues.addLabels({
+        owner: input.owner,
+        repo: input.repo,
+        issue_number: input.issueNumber,
+        labels: missing,
+      });
+    } catch (error) {
+      throw new Error(
+        `GitHub API call POST /repos/${input.owner}/${input.repo}/issues/${input.issueNumber}/labels failed: ${messageOf(error)}. It needs issues: write.`,
+      );
+    }
   }
 }

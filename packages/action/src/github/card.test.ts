@@ -24,6 +24,48 @@ function clientWithComments(
 }
 
 describe("upsertCard", () => {
+  it("falls back to github-actions[bot] after /user 403 and edits without duplicating", async () => {
+    const client = clientWithComments([
+      {
+        id: 12,
+        body: `${EVIDENCE_CARD_MARKER}\nold`,
+        user: { login: "github-actions[bot]" },
+      },
+    ]);
+    client.users.getAuthenticated = vi.fn(async () => {
+      const error = new Error("Resource not accessible by integration");
+      Object.assign(error, { status: 403 });
+      throw error;
+    });
+    await upsertCard(client, {
+      owner: "owner",
+      repo: "repo",
+      issueNumber: 7,
+      markdown: `${EVIDENCE_CARD_MARKER}\nnew`,
+    });
+    expect(client.issues.updateComment).toHaveBeenCalledWith(
+      expect.objectContaining({ comment_id: 12, body: `${EVIDENCE_CARD_MARKER}\nnew` }),
+    );
+    expect(client.issues.createComment).not.toHaveBeenCalled();
+  });
+
+  it("uses bot-login instead of calling /user", async () => {
+    const client = clientWithComments([
+      { id: 13, body: `${EVIDENCE_CARD_MARKER}\nold`, user: { login: "custom-bot" } },
+    ]);
+    await upsertCard(client, {
+      owner: "owner",
+      repo: "repo",
+      issueNumber: 7,
+      markdown: `${EVIDENCE_CARD_MARKER}\nnew`,
+      botLogin: "custom-bot",
+    });
+    expect(client.users.getAuthenticated).not.toHaveBeenCalled();
+    expect(client.issues.updateComment).toHaveBeenCalledWith(
+      expect.objectContaining({ comment_id: 13 }),
+    );
+  });
+
   it("edits an existing card owned by the token identity", async () => {
     const client = clientWithComments([
       { id: 10, body: `${EVIDENCE_CARD_MARKER}\nold`, user: { login: "signalkiln-bot" } },
@@ -63,6 +105,22 @@ describe("upsertCard", () => {
     });
     expect(client.issues.updateComment).not.toHaveBeenCalled();
     expect(client.issues.createComment).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the failed API call and issues write permission", async () => {
+    const client = clientWithComments([]);
+    client.issues.createComment = vi.fn(async () => {
+      throw new Error("403 Forbidden");
+    });
+    await expect(
+      upsertCard(client, {
+        owner: "owner",
+        repo: "repo",
+        issueNumber: 7,
+        markdown: `${EVIDENCE_CARD_MARKER}\ncard`,
+        botLogin: "github-actions[bot]",
+      }),
+    ).rejects.toThrow(/POST .*issues.*comments.*issues: write/);
   });
 });
 

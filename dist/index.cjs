@@ -65512,59 +65512,125 @@ function parseIsoTimestamp(value) {
 
 // packages/action/src/github/card.ts
 var EVIDENCE_CARD_MARKER2 = "<!-- signalkiln:evidence-card v1 -->";
+function messageOf2(error62) {
+  return error62 instanceof Error ? error62.message : String(error62);
+}
+function statusOf(error62) {
+  if (typeof error62 !== "object" || error62 === null) {
+    return null;
+  }
+  if ("status" in error62 && typeof error62.status === "number") {
+    return error62.status;
+  }
+  if ("response" in error62 && typeof error62.response === "object" && error62.response !== null) {
+    const response = error62.response;
+    return typeof response.status === "number" ? response.status : null;
+  }
+  return null;
+}
+function isIntegrationForbidden(error62) {
+  return statusOf(error62) === 403 || messageOf2(error62).includes("Resource not accessible by integration");
+}
+async function commentAuthorIdentity(client, botLogin) {
+  if (botLogin !== void 0 && botLogin.trim() !== "") {
+    return botLogin.trim();
+  }
+  try {
+    const identity = await client.users.getAuthenticated();
+    return identity.data.login;
+  } catch (error62) {
+    if (isIntegrationForbidden(error62)) {
+      return "github-actions[bot]";
+    }
+    throw new Error(
+      `GitHub API call GET /user failed: ${messageOf2(error62)}. This call needs the token to read the authenticated user; configure bot-login or grant read access.`
+    );
+  }
+}
 async function upsertCard(client, input2) {
-  const identity = await client.users.getAuthenticated();
-  const login = identity.data.login;
+  const login = await commentAuthorIdentity(client, input2.botLogin);
   for (let page = 1; ; page += 1) {
-    const response = await client.issues.listComments({
-      owner: input2.owner,
-      repo: input2.repo,
-      issue_number: input2.issueNumber,
-      per_page: 100,
-      page
-    });
+    let response;
+    try {
+      response = await client.issues.listComments({
+        owner: input2.owner,
+        repo: input2.repo,
+        issue_number: input2.issueNumber,
+        per_page: 100,
+        page
+      });
+    } catch (error62) {
+      throw new Error(
+        `GitHub API call GET /repos/${input2.owner}/${input2.repo}/issues/${input2.issueNumber}/comments failed: ${messageOf2(error62)}. It needs issues: read.`
+      );
+    }
     const existing = response.data.find(
       (comment) => comment.user?.login === login && typeof comment.body === "string" && comment.body.startsWith(EVIDENCE_CARD_MARKER2)
     );
     if (existing !== void 0) {
-      await client.issues.updateComment({
-        owner: input2.owner,
-        repo: input2.repo,
-        comment_id: existing.id,
-        body: input2.markdown
-      });
+      try {
+        await client.issues.updateComment({
+          owner: input2.owner,
+          repo: input2.repo,
+          comment_id: existing.id,
+          body: input2.markdown
+        });
+      } catch (error62) {
+        throw new Error(
+          `GitHub API call PATCH /repos/${input2.owner}/${input2.repo}/issues/comments/${existing.id} failed: ${messageOf2(error62)}. It needs issues: write.`
+        );
+      }
       return;
     }
     if (response.data.length < 100) {
       break;
     }
   }
-  await client.issues.createComment({
-    owner: input2.owner,
-    repo: input2.repo,
-    issue_number: input2.issueNumber,
-    body: input2.markdown
-  });
+  try {
+    await client.issues.createComment({
+      owner: input2.owner,
+      repo: input2.repo,
+      issue_number: input2.issueNumber,
+      body: input2.markdown
+    });
+  } catch (error62) {
+    throw new Error(
+      `GitHub API call POST /repos/${input2.owner}/${input2.repo}/issues/${input2.issueNumber}/comments failed: ${messageOf2(error62)}. It needs issues: write.`
+    );
+  }
 }
 function labelName(label) {
   return typeof label === "string" ? label : label.name;
 }
 async function syncLabels(client, input2) {
   const desired = new Set(input2.labels);
-  const response = await client.issues.listLabelsOnIssue({
-    owner: input2.owner,
-    repo: input2.repo,
-    issue_number: input2.issueNumber
-  });
+  let response;
+  try {
+    response = await client.issues.listLabelsOnIssue({
+      owner: input2.owner,
+      repo: input2.repo,
+      issue_number: input2.issueNumber
+    });
+  } catch (error62) {
+    throw new Error(
+      `GitHub API call GET /repos/${input2.owner}/${input2.repo}/issues/${input2.issueNumber}/labels failed: ${messageOf2(error62)}. It needs issues: read.`
+    );
+  }
   for (const label of response.data) {
     const name = labelName(label);
     if (isManagedLabel(name) && !desired.has(name)) {
-      await client.issues.removeLabel({
-        owner: input2.owner,
-        repo: input2.repo,
-        issue_number: input2.issueNumber,
-        name
-      });
+      try {
+        await client.issues.removeLabel({
+          owner: input2.owner,
+          repo: input2.repo,
+          issue_number: input2.issueNumber,
+          name
+        });
+      } catch (error62) {
+        throw new Error(
+          `GitHub API call DELETE /repos/${input2.owner}/${input2.repo}/issues/${input2.issueNumber}/labels/${encodeURIComponent(name)} failed: ${messageOf2(error62)}. It needs issues: write.`
+        );
+      }
     }
   }
   const missing = [];
@@ -65576,23 +65642,41 @@ async function syncLabels(client, input2) {
   for (const label of missing) {
     try {
       await client.issues.getLabel({ owner: input2.owner, repo: input2.repo, name: label });
-    } catch {
-      await client.issues.createLabel({
-        owner: input2.owner,
-        repo: input2.repo,
-        name: label,
-        color: "ededed",
-        description: "Managed by SignalKiln evidence checks"
-      });
+    } catch (error62) {
+      const detail = messageOf2(error62).toLowerCase();
+      if (statusOf(error62) !== 404 && !detail.includes("not found") && !detail.includes("missing")) {
+        throw new Error(
+          `GitHub API call GET /repos/${input2.owner}/${input2.repo}/labels/${encodeURIComponent(label)} failed: ${messageOf2(error62)}. It needs issues: read.`
+        );
+      }
+      try {
+        await client.issues.createLabel({
+          owner: input2.owner,
+          repo: input2.repo,
+          name: label,
+          color: "ededed",
+          description: "Managed by SignalKiln evidence checks"
+        });
+      } catch (createError) {
+        throw new Error(
+          `GitHub API call POST /repos/${input2.owner}/${input2.repo}/labels failed: ${messageOf2(createError)}. It needs issues: write.`
+        );
+      }
     }
   }
   if (missing.length > 0) {
-    await client.issues.addLabels({
-      owner: input2.owner,
-      repo: input2.repo,
-      issue_number: input2.issueNumber,
-      labels: missing
-    });
+    try {
+      await client.issues.addLabels({
+        owner: input2.owner,
+        repo: input2.repo,
+        issue_number: input2.issueNumber,
+        labels: missing
+      });
+    } catch (error62) {
+      throw new Error(
+        `GitHub API call POST /repos/${input2.owner}/${input2.repo}/issues/${input2.issueNumber}/labels failed: ${messageOf2(error62)}. It needs issues: write.`
+      );
+    }
   }
 }
 
@@ -65611,7 +65695,7 @@ function isTemplatePath(path) {
     (prefix) => path === prefix || path.startsWith(`${prefix}/`) || path.startsWith(`${prefix}.`)
   );
 }
-function messageOf2(error62) {
+function messageOf3(error62) {
   return error62 instanceof Error ? error62.message : String(error62);
 }
 function escapeRegExp(term) {
@@ -65850,7 +65934,7 @@ function createRepoSearch(options) {
     try {
       sha = await resolveCommitRef(ref);
     } catch (error62) {
-      return { kind: "error", message: messageOf2(error62) };
+      return { kind: "error", message: messageOf3(error62) };
     }
     try {
       switch (claim2.kind) {
@@ -65868,7 +65952,7 @@ function createRepoSearch(options) {
           return { kind: "unsupported" };
       }
     } catch (error62) {
-      return { kind: "error", message: messageOf2(error62) };
+      return { kind: "error", message: messageOf3(error62) };
     }
   }
   async function verifyClaims(claims) {
@@ -65952,7 +66036,7 @@ function createModelBudget(maxCalls = MAX_MODEL_CALLS) {
     remaining: () => Math.max(0, maxCalls - calls)
   };
 }
-function messageOf3(error62) {
+function messageOf4(error62) {
   return error62 instanceof Error ? error62.message : String(error62);
 }
 function isBot(issue2) {
@@ -66024,7 +66108,7 @@ async function runClaimsCheck(client, report, repoDir, budget) {
     return {
       input: {
         ran: false,
-        reason: `The claim check could not run: ${messageOf3(error62)}`,
+        reason: `The claim check could not run: ${messageOf4(error62)}`,
         ref: null,
         claims: [],
         servedModel: extraction.model,
@@ -66068,7 +66152,7 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
   } catch (error62) {
     return {
       ran: false,
-      reason: `The reported tag could not be resolved: ${messageOf3(error62)}`,
+      reason: `The reported tag could not be resolved: ${messageOf4(error62)}`,
       verified: false,
       commit: null,
       releaseTag: null,
@@ -66091,7 +66175,7 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
   } catch (error62) {
     return {
       ran: false,
-      reason: `The fix search could not run: ${messageOf3(error62)}`,
+      reason: `The fix search could not run: ${messageOf4(error62)}`,
       verified: false,
       commit: null,
       releaseTag: null,
@@ -66209,7 +66293,7 @@ async function runDuplicateCheck(llmClient, githubClient, owner, repo, issueNumb
   } catch (error62) {
     return {
       ran: false,
-      reason: `Could not retrieve the duplicate corpus: ${messageOf3(error62)}.`,
+      reason: `Could not retrieve the duplicate corpus: ${messageOf4(error62)}.`,
       verified: false,
       duplicateOf: null,
       servedModel: null,
@@ -66335,7 +66419,7 @@ ${input2.body ?? ""}`;
     try {
       llmClient = createLlmClient(resolveLlmConfig(process.env));
     } catch (error62) {
-      throw new Error(`Could not configure the model provider: ${messageOf3(error62)}`);
+      throw new Error(`Could not configure the model provider: ${messageOf4(error62)}`);
     }
   }
   const budget = createModelBudget(MAX_MODEL_CALLS);
@@ -66348,7 +66432,7 @@ ${input2.body ?? ""}`;
     claims = {
       input: {
         ran: false,
-        reason: `The claim check failed: ${messageOf3(error62)}`,
+        reason: `The claim check failed: ${messageOf4(error62)}`,
         ref: null,
         claims: [],
         servedModel: null,
@@ -66362,7 +66446,7 @@ ${input2.body ?? ""}`;
   } catch (error62) {
     fixed = {
       ran: false,
-      reason: `The already-fixed check failed: ${messageOf3(error62)}`,
+      reason: `The already-fixed check failed: ${messageOf4(error62)}`,
       verified: false,
       commit: null,
       releaseTag: null,
@@ -66385,7 +66469,7 @@ ${input2.body ?? ""}`;
   } catch (error62) {
     duplicate = {
       ran: false,
-      reason: `The duplicate check failed: ${messageOf3(error62)}`,
+      reason: `The duplicate check failed: ${messageOf4(error62)}`,
       verified: false,
       duplicateOf: null,
       servedModel: null,
@@ -66406,7 +66490,8 @@ ${input2.body ?? ""}`;
       owner,
       repo,
       issueNumber: input2.issueNumber,
-      markdown
+      markdown,
+      botLogin: input2.botLogin
     });
     await syncLabels(input2.githubClient, {
       owner,
@@ -66416,7 +66501,7 @@ ${input2.body ?? ""}`;
     });
   } catch (error62) {
     throw new Error(
-      `Failed to post the Evidence Card to ${owner}/${repo}#${input2.issueNumber}: ${messageOf3(error62)}.`
+      `Failed to post the Evidence Card to ${owner}/${repo}#${input2.issueNumber}: ${messageOf4(error62)}.`
     );
   }
   const statuses = card.checks.map((check2) => check2.status);
@@ -66429,6 +66514,7 @@ async function main() {
     const baseUrl = core.getInput("base-url");
     const model = core.getInput("model");
     const responseFormat = core.getInput("response-format");
+    const botLogin = core.getInput("bot-login");
     const githubToken = core.getInput("github-token") || process.env.GITHUB_TOKEN || "";
     process.env.SIGNALKILN_LLM_API_KEY = apiKey;
     if (baseUrl !== "") process.env.SIGNALKILN_LLM_BASE_URL = baseUrl;
@@ -66468,12 +66554,13 @@ async function main() {
       createdAt: issue2.created_at,
       bot: isBot(issue2),
       isPullRequest: false,
+      botLogin: botLogin === "" ? void 0 : botLogin,
       defaultBranch: repository.default_branch,
       repoUrl: repository.html_url,
       githubClient: octokit.rest
     });
   } catch (error62) {
-    core.setFailed(messageOf3(error62));
+    core.setFailed(messageOf4(error62));
   }
 }
 if (typeof require !== "undefined" && require.main === module) {

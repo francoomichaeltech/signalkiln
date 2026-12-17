@@ -19,6 +19,9 @@ inputs:
     description: GitHub token used to post and update the Evidence Card.
     required: false
     default: ${{ github.token }}
+  bot-login:
+    description: Comment author login used to find and update the Evidence Card. Defaults to github-actions[bot] when GET /user is forbidden.
+    required: false
 
 runs:
   using: node24
