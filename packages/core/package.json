@@ -12,6 +12,7 @@
     "./reportedInput": "./src/reportedInput.ts",
     "./card": "./src/card.ts",
     "./cardMarkdown": "./src/cardMarkdown.ts",
+    "./cardRecord": "./src/cardRecord.ts",
     "./integrity": "./src/integrity.ts",
     "./repro": "./src/repro.ts"
   },

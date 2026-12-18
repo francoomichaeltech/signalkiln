@@ -1,4 +1,5 @@
 import { isManagedLabel } from "@signalkiln/core/card";
+import { type EvidenceCardRecord, renderCardRecordComment } from "@signalkiln/core/cardRecord";
 
 export const EVIDENCE_CARD_MARKER = "<!-- signalkiln:evidence-card v1 -->";
 
@@ -174,13 +175,21 @@ export async function upsertCard(client: GitHubIssueClient, input: UpsertCardInp
   }
 }
 
-export async function replaceCardRow(
+export interface FoundCardComment {
+  readonly id: number;
+  readonly body: string;
+}
+
+/** Returns the token-owned Evidence Card comment, or null when there is none. */
+export async function findCardComment(
   client: GitHubIssueClient,
-  input: UpsertCardInput & {
-    readonly rowTitle: "Reproduction" | "Integrity";
-    readonly row: string;
+  input: {
+    readonly owner: string;
+    readonly repo: string;
+    readonly issueNumber: number;
+    readonly botLogin?: string | undefined;
   },
-): Promise<void> {
+): Promise<FoundCardComment | null> {
   const identity = await commentAuthorIdentity(client, input.botLogin);
   for (let page = 1; ; page += 1) {
     const response = await client.issues.listComments({
@@ -196,26 +205,58 @@ export async function replaceCardRow(
         typeof comment.body === "string" &&
         comment.body.startsWith(EVIDENCE_CARD_MARKER),
     );
-    if (existing !== undefined) {
-      const body = existing.body ?? "";
-      const rowPattern = new RegExp(`\\| ${input.rowTitle} \\|[^\\n]*`);
-      const updated = rowPattern.test(body)
-        ? body.replace(rowPattern, input.row.trim())
-        : body.replace(
-            /\nSignalKiln reports evidence only/,
-            `\n${input.row}\n\nSignalKiln reports evidence only`,
-          );
-      await client.issues.updateComment({
-        owner: input.owner,
-        repo: input.repo,
-        comment_id: existing.id,
-        body: updated,
-      });
-      return;
+    if (existing !== undefined && typeof existing.body === "string") {
+      return { id: existing.id, body: existing.body };
     }
     if (response.data.length < 100) break;
   }
-  await upsertCard(client, input);
+  return null;
+}
+
+export async function replaceCardRow(
+  client: GitHubIssueClient,
+  input: UpsertCardInput & {
+    readonly rowTitle: "Reproduction" | "Integrity";
+    readonly row: string;
+    /** When present, the card record comment is replaced or appended too. */
+    readonly cardRecord?: EvidenceCardRecord | undefined;
+  },
+): Promise<void> {
+  const existing = await findCardComment(client, input);
+  if (existing === null) {
+    await upsertCard(client, input);
+    return;
+  }
+  const body = existing.body;
+  const rowPattern = new RegExp(`\\| ${input.rowTitle} \\|[^\\n]*`);
+  let updated = rowPattern.test(body)
+    ? body.replace(rowPattern, input.row.trim())
+    : body.replace(
+        /\nSignalKiln reports evidence only/,
+        `\n${input.row}\n\nSignalKiln reports evidence only`,
+      );
+  if (input.cardRecord !== undefined) {
+    updated = replaceRecordComment(updated, input.cardRecord);
+  }
+  await client.issues.updateComment({
+    owner: input.owner,
+    repo: input.repo,
+    comment_id: existing.id,
+    body: updated,
+  });
+}
+
+/**
+ * Swaps the card record comment inside a card body for the new record,
+ * appending it when the body has none. Pure.
+ */
+export function replaceRecordComment(body: string, record: EvidenceCardRecord): string {
+  const comment = renderCardRecordComment(record);
+  const pattern = /<!-- signalkiln:card-json v1 [A-Za-z0-9+/=]* -->/;
+  if (pattern.test(body)) {
+    return body.replace(pattern, comment);
+  }
+  return `${body.replace(/\n*$/, "")}\n${comment}\n`;
 }
 
 export interface SyncLabelsInput {

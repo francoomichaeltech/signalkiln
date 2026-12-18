@@ -65005,12 +65005,12 @@ function validateReproScript(script, reportedInput = null) {
     return { valid: false, reason: "the script does not contain the reported input verbatim" };
   }
   const ownBytesText = embeddedIndex === -1 ? script : normalizedScript.slice(0, embeddedIndex) + normalizedScript.slice(embeddedIndex + normalizedInput.length);
-  let utf8Bytes = 0;
+  let utf8Bytes2 = 0;
   for (const character of ownBytesText) {
     const codePoint = character.codePointAt(0) ?? 0;
-    utf8Bytes += codePoint <= 127 ? 1 : codePoint <= 2047 ? 2 : codePoint <= 65535 ? 3 : 4;
+    utf8Bytes2 += codePoint <= 127 ? 1 : codePoint <= 2047 ? 2 : codePoint <= 65535 ? 3 : 4;
   }
-  if (utf8Bytes > 4096) {
+  if (utf8Bytes2 > 4096) {
     return { valid: false, reason: "The reproduction script is over 4096 bytes." };
   }
   const ownLines = linesOutsideEmbeddedInput(
@@ -66074,6 +66074,8 @@ __export(trusted_exports, {
   isPythonProject: () => isPythonProject,
   main: () => main,
   reportedInputNoteOf: () => reportedInputNoteOf,
+  reproEvidenceText: () => reproEvidenceText,
+  reproFinalRecord: () => reproFinalRecord,
   resolveTrustedReportedTag: () => resolveTrustedReportedTag,
   run: () => run,
   setReproPlannedOutput: () => setReproPlannedOutput
@@ -66335,7 +66337,8 @@ function buildEvidenceCard(input2) {
         statusDetail: null,
         evidence: fixedEvidence(input2.fixed),
         servedModel: input2.fixed.servedModel,
-        costUsd: input2.fixed.costUsd
+        costUsd: input2.fixed.costUsd,
+        attemptsUsed: input2.fixed.attemptsUsed ?? null
       },
       {
         id: DUPLICATE_CHECK_ID,
@@ -66367,7 +66370,8 @@ function buildEvidenceCard(input2) {
             }
           ],
           servedModel: input2.reproduction.servedModel ?? null,
-          costUsd: input2.reproduction.costUsd ?? null
+          costUsd: input2.reproduction.costUsd ?? null,
+          attemptsUsed: input2.reproduction.attemptsUsed ?? null
         }
       ],
       ...input2.integrity === void 0 ? [] : [
@@ -66518,6 +66522,301 @@ function renderCardMarkdown(card, options) {
 `;
 }
 
+// packages/core/src/cardRecord.ts
+init_zod();
+
+// packages/core/src/index.ts
+init_zod();
+var checkIdSchema = external_exports.string().min(1);
+var checkStatusSchema = external_exports.enum(["verified", "failed", "unverified"]);
+var claimSourceSchema = external_exports.enum(["issue", "pull-request", "comment"]);
+var claimSchema = external_exports.object({
+  id: external_exports.string().min(1),
+  text: external_exports.string().min(1),
+  source: claimSourceSchema,
+  checkId: checkIdSchema.optional()
+});
+var evidenceSourceSchema = external_exports.enum(["machine", "model"]);
+var evidenceRelationSchema = external_exports.enum(["supports", "refutes"]);
+var evidenceSchema = external_exports.object({
+  id: external_exports.string().min(1),
+  claimId: external_exports.string().min(1),
+  source: evidenceSourceSchema,
+  relation: evidenceRelationSchema,
+  summary: external_exports.string().min(1)
+});
+var checkSchema = external_exports.object({
+  id: checkIdSchema,
+  title: external_exports.string().min(1),
+  description: external_exports.string().min(1)
+});
+var claimEvidenceCardSchema = external_exports.object({
+  claim: claimSchema,
+  evidence: external_exports.array(evidenceSchema),
+  status: checkStatusSchema
+});
+
+// packages/core/src/cardRecord.ts
+var CARD_RECORD_MARKER = "signalkiln:card-json v1";
+var CARD_RECORD_COMMENT_START = `<!-- ${CARD_RECORD_MARKER} `;
+var CARD_RECORD_COMMENT_END = " -->";
+var CARD_RECORD_MAX_ENCODED_CHARACTERS = 32 * 1024;
+var ISO_UTC_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?Z$/;
+var cardRecordLinkSchema = external_exports.union([
+  external_exports.strictObject({
+    kind: external_exports.literal("file"),
+    path: external_exports.string().min(1),
+    line: external_exports.number().int().nullable()
+  }),
+  external_exports.strictObject({ kind: external_exports.literal("commit"), sha: external_exports.string().min(1) }),
+  external_exports.strictObject({ kind: external_exports.literal("issue"), number: external_exports.number().int().positive() }),
+  external_exports.strictObject({ kind: external_exports.literal("tree"), tag: external_exports.string().min(1) })
+]);
+var cardRecordEvidenceSchema = external_exports.strictObject({
+  text: external_exports.string(),
+  quote: external_exports.string().nullable(),
+  link: cardRecordLinkSchema.nullable()
+});
+var cardRecordCheckSchema = external_exports.strictObject({
+  id: external_exports.string().min(1).max(100),
+  status: checkStatusSchema,
+  evidence: external_exports.array(cardRecordEvidenceSchema),
+  servedModel: external_exports.string().max(200).nullable(),
+  costUsd: external_exports.number().nonnegative().nullable(),
+  attemptsUsed: external_exports.number().int().min(1).max(10).nullable().optional()
+});
+var evidenceCardRecordSchema = external_exports.strictObject({
+  version: external_exports.literal(1),
+  repository: external_exports.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, "must be OWNER/NAME"),
+  number: external_exports.number().int().positive(),
+  kind: external_exports.enum(["issue", "pull_request"]),
+  title: external_exports.string().nullable(),
+  url: external_exports.string().nullable(),
+  updatedAt: external_exports.string().regex(ISO_UTC_PATTERN, "must be an ISO 8601 UTC timestamp"),
+  checks: external_exports.array(cardRecordCheckSchema),
+  summary: external_exports.string(),
+  labels: external_exports.array(external_exports.string().min(1).max(100)),
+  truncated: external_exports.boolean()
+});
+function recordLink(link) {
+  switch (link.kind) {
+    case "file":
+      return { kind: "file", path: link.path, line: link.line };
+    case "commit":
+      return { kind: "commit", sha: link.sha };
+    case "issue":
+      return { kind: "issue", number: link.number };
+    case "tree":
+      return { kind: "tree", tag: link.tag };
+  }
+}
+function recordEvidence(entry) {
+  return {
+    text: entry.text,
+    quote: entry.quote,
+    link: entry.link === null ? null : recordLink(entry.link)
+  };
+}
+function buildEvidenceCardRecord(input2) {
+  return {
+    version: 1,
+    repository: input2.repository,
+    number: input2.card.item.number,
+    kind: input2.card.item.kind === "pr" ? "pull_request" : "issue",
+    title: input2.title,
+    url: input2.url,
+    updatedAt: input2.updatedAt,
+    checks: input2.card.checks.map((check2) => ({
+      id: check2.id,
+      status: check2.status,
+      evidence: check2.evidence.map(recordEvidence),
+      servedModel: check2.servedModel,
+      costUsd: check2.costUsd,
+      attemptsUsed: check2.attemptsUsed ?? null
+    })),
+    summary: input2.card.summary,
+    labels: [...input2.card.labels],
+    truncated: false
+  };
+}
+var BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+function utf8Bytes(text) {
+  const bytes = [];
+  for (const character of text) {
+    const codePoint = character.codePointAt(0) ?? 0;
+    if (codePoint <= 127) {
+      bytes.push(codePoint);
+    } else if (codePoint <= 2047) {
+      bytes.push(192 | codePoint >> 6, 128 | codePoint & 63);
+    } else if (codePoint <= 65535) {
+      bytes.push(
+        224 | codePoint >> 12,
+        128 | codePoint >> 6 & 63,
+        128 | codePoint & 63
+      );
+    } else {
+      bytes.push(
+        240 | codePoint >> 18,
+        128 | codePoint >> 12 & 63,
+        128 | codePoint >> 6 & 63,
+        128 | codePoint & 63
+      );
+    }
+  }
+  return bytes;
+}
+function base64Value(character) {
+  return BASE64_ALPHABET.indexOf(character);
+}
+function encodeBase64Utf8(text) {
+  const bytes = utf8Bytes(text);
+  let encoded = "";
+  for (let index = 0; index < bytes.length; index += 3) {
+    const byte0 = bytes[index] ?? 0;
+    const byte1 = index + 1 < bytes.length ? bytes[index + 1] ?? 0 : 0;
+    const byte2 = index + 2 < bytes.length ? bytes[index + 2] ?? 0 : 0;
+    const hasByte1 = index + 1 < bytes.length;
+    const hasByte2 = index + 2 < bytes.length;
+    encoded += BASE64_ALPHABET[byte0 >> 2];
+    encoded += BASE64_ALPHABET[(byte0 & 3) << 4 | byte1 >> 4];
+    encoded += hasByte1 ? BASE64_ALPHABET[(byte1 & 15) << 2 | byte2 >> 6] : "=";
+    encoded += hasByte2 ? BASE64_ALPHABET[byte2 & 63] : "=";
+  }
+  return encoded;
+}
+function decodeUtf8(bytes) {
+  let text = "";
+  let index = 0;
+  while (index < bytes.length) {
+    const byte0 = bytes[index] ?? 0;
+    if (byte0 < 128) {
+      text += String.fromCharCode(byte0);
+      index += 1;
+      continue;
+    }
+    let length = 0;
+    let codePoint = 0;
+    if (byte0 >= 194 && byte0 <= 223) {
+      length = 2;
+      codePoint = byte0 & 31;
+    } else if (byte0 >= 224 && byte0 <= 239) {
+      length = 3;
+      codePoint = byte0 & 15;
+    } else if (byte0 >= 240 && byte0 <= 244) {
+      length = 4;
+      codePoint = byte0 & 7;
+    } else {
+      return null;
+    }
+    if (index + length > bytes.length) {
+      return null;
+    }
+    for (let offset = 1; offset < length; offset += 1) {
+      const continuation = bytes[index + offset] ?? 0;
+      if ((continuation & 192) !== 128) {
+        return null;
+      }
+      codePoint = codePoint << 6 | continuation & 63;
+    }
+    if (codePoint > 1114111 || codePoint >= 55296 && codePoint <= 57343) {
+      return null;
+    }
+    text += String.fromCodePoint(codePoint);
+    index += length;
+  }
+  return text;
+}
+function decodeBase64Utf8(encoded) {
+  if (encoded.length % 4 !== 0) {
+    return null;
+  }
+  const padding = encoded.endsWith("==") ? 2 : encoded.endsWith("=") ? 1 : 0;
+  const dataLength = encoded.length - padding;
+  const bytes = [];
+  for (let index = 0; index < encoded.length; index += 4) {
+    const values = [];
+    for (let offset = 0; offset < 4; offset += 1) {
+      const position = index + offset;
+      values.push(position >= dataLength ? 0 : base64Value(encoded[position] ?? ""));
+    }
+    if (values.some((value) => value === -1)) {
+      return null;
+    }
+    const value0 = values[0] ?? 0;
+    const value1 = values[1] ?? 0;
+    const value2 = values[2] ?? 0;
+    const value3 = values[3] ?? 0;
+    bytes.push(value0 << 2 | value1 >> 4);
+    if (dataLength - index > 2) {
+      bytes.push((value1 & 15) << 4 | value2 >> 2);
+    }
+    if (dataLength - index > 3) {
+      bytes.push((value2 & 3) << 6 | value3);
+    }
+  }
+  return decodeUtf8(bytes);
+}
+function dropLastEvidenceLine(record2) {
+  let dropped = false;
+  const checks = record2.checks.map((check2) => {
+    if (check2.evidence.length === 0) {
+      return check2;
+    }
+    dropped = true;
+    return { ...check2, evidence: check2.evidence.slice(0, -1) };
+  });
+  return dropped ? { ...record2, checks } : null;
+}
+function encodeCardRecord(record2) {
+  let candidate = record2;
+  for (; ; ) {
+    const encoded = encodeBase64Utf8(JSON.stringify(candidate));
+    if (encoded.length <= CARD_RECORD_MAX_ENCODED_CHARACTERS) {
+      return encoded;
+    }
+    const trimmed = dropLastEvidenceLine(candidate);
+    if (trimmed === null) {
+      throw new Error(
+        `The card record is over ${CARD_RECORD_MAX_ENCODED_CHARACTERS} base64 characters even without evidence lines. This is a SignalKiln bug; please report it with the item that produced the card.`
+      );
+    }
+    candidate = { ...trimmed, truncated: true };
+  }
+}
+function renderCardRecordComment(record2) {
+  return `${CARD_RECORD_COMMENT_START}${encodeCardRecord(record2)}${CARD_RECORD_COMMENT_END}`;
+}
+function renderCardComment(card, options, record2) {
+  return `${renderCardMarkdown(card, options)}${renderCardRecordComment(record2)}
+`;
+}
+var CARD_RECORD_COMMENT_PATTERN = /<!-- signalkiln:card-json v1 ([A-Za-z0-9+/=]+) -->/;
+function cardRecordFromComment(body) {
+  const match = body.match(CARD_RECORD_COMMENT_PATTERN);
+  if (match === null) {
+    return { ok: false, reason: "the comment contains no card record marker" };
+  }
+  const decoded = decodeBase64Utf8(match[1] ?? "");
+  if (decoded === null) {
+    return { ok: false, reason: "the card record is not valid base64 of UTF-8 text" };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(decoded);
+  } catch {
+    return { ok: false, reason: "the card record is not valid JSON" };
+  }
+  const validated = evidenceCardRecordSchema.safeParse(parsed);
+  if (!validated.success) {
+    const firstIssue = validated.error.issues.at(0);
+    return {
+      ok: false,
+      reason: `the card record does not match the v1 schema: ${firstIssue?.path.join(".") ?? ""} ${firstIssue?.message ?? "schema mismatch"}`
+    };
+  }
+  return { ok: true, record: validated.data };
+}
+
 // packages/core/src/claims.ts
 init_zod();
 
@@ -66532,7 +66831,7 @@ function decideStatus(evidence) {
 
 // packages/core/src/claims.ts
 var claimKindSchema = external_exports.enum(["file", "symbol", "line", "version", "flag", "error"]);
-var claimSchema = external_exports.strictObject({
+var claimSchema2 = external_exports.strictObject({
   kind: claimKindSchema,
   value: external_exports.string().min(1).max(80),
   file: external_exports.string().nullable(),
@@ -66540,7 +66839,7 @@ var claimSchema = external_exports.strictObject({
   quote: external_exports.string().min(1).max(120)
 });
 var claimsOutputSchema = external_exports.strictObject({
-  claims: external_exports.array(claimSchema).max(8)
+  claims: external_exports.array(claimSchema2).max(8)
 });
 var claimsJsonSchema = {
   type: "object",
@@ -68118,7 +68417,7 @@ async function upsertCard(client, input2) {
     );
   }
 }
-async function replaceCardRow(client, input2) {
+async function findCardComment(client, input2) {
   const identity = await commentAuthorIdentity(client, input2.botLogin);
   for (let page = 1; ; page += 1) {
     const response = await client.issues.listComments({
@@ -68131,27 +68430,47 @@ async function replaceCardRow(client, input2) {
     const existing = response.data.find(
       (comment) => comment.user?.login === identity && typeof comment.body === "string" && comment.body.startsWith(EVIDENCE_CARD_MARKER2)
     );
-    if (existing !== void 0) {
-      const body = existing.body ?? "";
-      const rowPattern = new RegExp(`\\| ${input2.rowTitle} \\|[^\\n]*`);
-      const updated = rowPattern.test(body) ? body.replace(rowPattern, input2.row.trim()) : body.replace(
-        /\nSignalKiln reports evidence only/,
-        `
-${input2.row}
-
-SignalKiln reports evidence only`
-      );
-      await client.issues.updateComment({
-        owner: input2.owner,
-        repo: input2.repo,
-        comment_id: existing.id,
-        body: updated
-      });
-      return;
+    if (existing !== void 0 && typeof existing.body === "string") {
+      return { id: existing.id, body: existing.body };
     }
     if (response.data.length < 100) break;
   }
-  await upsertCard(client, input2);
+  return null;
+}
+async function replaceCardRow(client, input2) {
+  const existing = await findCardComment(client, input2);
+  if (existing === null) {
+    await upsertCard(client, input2);
+    return;
+  }
+  const body = existing.body;
+  const rowPattern = new RegExp(`\\| ${input2.rowTitle} \\|[^\\n]*`);
+  let updated = rowPattern.test(body) ? body.replace(rowPattern, input2.row.trim()) : body.replace(
+    /\nSignalKiln reports evidence only/,
+    `
+${input2.row}
+
+SignalKiln reports evidence only`
+  );
+  if (input2.cardRecord !== void 0) {
+    updated = replaceRecordComment(updated, input2.cardRecord);
+  }
+  await client.issues.updateComment({
+    owner: input2.owner,
+    repo: input2.repo,
+    comment_id: existing.id,
+    body: updated
+  });
+}
+function replaceRecordComment(body, record2) {
+  const comment = renderCardRecordComment(record2);
+  const pattern = /<!-- signalkiln:card-json v1 [A-Za-z0-9+/=]* -->/;
+  if (pattern.test(body)) {
+    return body.replace(pattern, comment);
+  }
+  return `${body.replace(/\n*$/, "")}
+${comment}
+`;
 }
 function labelName(label) {
   return typeof label === "string" ? label : label.name;
@@ -69507,7 +69826,6 @@ ${input2.body ?? ""}`;
   });
   const repoUrl = input2.repoUrl ?? `https://github.com/${owner}/${repo}`;
   const ref = fixed.reportedTag ?? claims.input.ref ?? input2.defaultBranch ?? "HEAD";
-  let markdown = renderCardMarkdown(card, { repoUrl, ref });
   if (fixed.reportedTag !== null) {
     try {
       if (!await isPythonProject(repoDir)) {
@@ -69611,8 +69929,15 @@ ${input2.body ?? ""}`;
       duplicate,
       reproduction: reproductionInput
     });
-    markdown = renderCardMarkdown(card, { repoUrl, ref });
   }
+  const cardRecord = buildEvidenceCardRecord({
+    card,
+    repository: input2.repository,
+    title: input2.title ?? null,
+    url: `${repoUrl}/issues/${input2.issueNumber}`,
+    updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+  });
+  const markdown = renderCardComment(card, { repoUrl, ref }, cardRecord);
   try {
     await upsertCard(input2.githubClient, {
       owner,
@@ -69639,11 +69964,50 @@ ${input2.body ?? ""}`;
 function setReproPlannedOutput(setOutput2, planned) {
   setOutput2("repro-planned", planned ? "true" : "false");
 }
-function formatFinalizeReproRow(plan, result) {
-  const attribution = renderModelAndCost(plan.servedModel, plan.costUsd);
+function reproEvidenceText(plan, result) {
   const acceptedAttempt = plan.attemptsUsed > 1 ? `; script accepted on attempt ${plan.attemptsUsed} of 3` : "";
   const inputNote = plan.reportedInputNote === void 0 || plan.reportedInputNote === null ? "" : `; ${plan.reportedInputNote}`;
-  return `| Reproduction | ${result.status === "verified" ? "Verified" : "Unverified"} | reported tag ${result.reportedTag}; HEAD ${result.headSha.slice(0, 7)}; reported last line ${result.reported.lastLine ?? "none"}; HEAD last line ${result.head.lastLine ?? "none"}; ${result.reason}${acceptedAttempt}${inputNote} | ${attribution.model} | ${attribution.cost} |`;
+  return `reported tag ${result.reportedTag}; HEAD ${result.headSha.slice(0, 7)}; reported last line ${result.reported.lastLine ?? "none"}; HEAD last line ${result.head.lastLine ?? "none"}; ${result.reason}${acceptedAttempt}${inputNote}`;
+}
+function formatFinalizeReproRow(plan, result) {
+  const attribution = renderModelAndCost(plan.servedModel, plan.costUsd);
+  return `| Reproduction | ${result.status === "verified" ? "Verified" : "Unverified"} | ${reproEvidenceText(plan, result)} | ${attribution.model} | ${attribution.cost} |`;
+}
+function reproFinalRecord(input2) {
+  const reproductionCheck = {
+    id: "reproduction",
+    status: input2.result.status,
+    evidence: [{ text: reproEvidenceText(input2.plan, input2.result), quote: null, link: null }],
+    servedModel: input2.plan.servedModel,
+    costUsd: input2.plan.costUsd,
+    attemptsUsed: input2.plan.attemptsUsed
+  };
+  const resultLabels = input2.result.label === null ? [] : [input2.result.label];
+  if (input2.previous === null) {
+    return {
+      version: 1,
+      repository: input2.repository,
+      number: input2.issueNumber,
+      kind: "issue",
+      title: input2.title,
+      url: input2.url,
+      updatedAt: input2.updatedAt,
+      checks: [reproductionCheck],
+      summary: "",
+      labels: resultLabels,
+      truncated: false
+    };
+  }
+  return {
+    ...input2.previous,
+    updatedAt: input2.updatedAt,
+    checks: [
+      ...input2.previous.checks.filter((check2) => check2.id !== "reproduction"),
+      reproductionCheck
+    ],
+    labels: [.../* @__PURE__ */ new Set([...input2.previous.labels, ...resultLabels])],
+    truncated: false
+  };
 }
 async function dispatchSecretlessMode(mode, githubToken) {
   if (mode === "reproduce") {
@@ -69757,10 +70121,15 @@ async function dispatchSecretlessMode(mode, githubToken) {
   }
   const { owner, repo, integrity } = resolution;
   const card = buildIntegrityEvidenceCard(resolution.pullRequestNumber, integrity);
-  const markdown = renderCardMarkdown(card, {
-    repoUrl: `https://github.com/${owner}/${repo}`,
-    ref: integrity.headSha
+  const repoUrl = `https://github.com/${owner}/${repo}`;
+  const cardRecord = buildEvidenceCardRecord({
+    card,
+    repository: `${owner}/${repo}`,
+    title: null,
+    url: `${repoUrl}/pull/${resolution.pullRequestNumber}`,
+    updatedAt: (/* @__PURE__ */ new Date()).toISOString()
   });
+  const markdown = renderCardComment(card, { repoUrl, ref: integrity.headSha }, cardRecord);
   try {
     await upsertCard(octokit.rest, {
       owner,
@@ -69816,6 +70185,23 @@ async function dispatchFinalizeMode(githubToken) {
   const octokit = github.getOctokit(githubToken);
   const client = octokit.rest;
   const row = formatFinalizeReproRow(plan, result);
+  const existing = await findCardComment(client, {
+    owner,
+    repo,
+    issueNumber: issue2.number,
+    botLogin: "github-actions[bot]"
+  });
+  const previous = existing === null ? null : cardRecordFromComment(existing.body);
+  const cardRecord = reproFinalRecord({
+    previous: previous?.ok ? previous.record : null,
+    repository: repository.full_name,
+    issueNumber: issue2.number,
+    title: issue2.title ?? null,
+    url: `https://github.com/${owner}/${repo}/issues/${issue2.number}`,
+    updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    plan,
+    result
+  });
   await replaceCardRow(client, {
     owner,
     repo,
@@ -69825,9 +70211,11 @@ async function dispatchFinalizeMode(githubToken) {
 
 Status: ${result.status}
 Reason: ${result.reason}
+${renderCardRecordComment(cardRecord)}
 `,
     rowTitle: "Reproduction",
-    row
+    row,
+    cardRecord
   });
   await syncLabels(client, {
     owner,
@@ -69919,6 +70307,8 @@ if (typeof require !== "undefined" && require.main === module) {
   isPythonProject,
   main,
   reportedInputNoteOf,
+  reproEvidenceText,
+  reproFinalRecord,
   resolveTrustedReportedTag,
   run,
   setReproPlannedOutput

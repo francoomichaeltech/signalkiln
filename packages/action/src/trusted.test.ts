@@ -3,20 +3,51 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import type { EvidenceCardRecord } from "@signalkiln/core/cardRecord";
 import type { Claim } from "@signalkiln/core/claims";
 import { compactReport } from "@signalkiln/core/claims";
 import type { LlmClient } from "@signalkiln/llm";
 import { describe, expect, it, vi } from "vitest";
 import type { GitHubIssueClient } from "./github/card.ts";
+import type { ReproLaneResult, ReproPlan } from "./modes.ts";
 import { createReproScriptRequest, REPRO_SCRIPT_MAX_TOKENS } from "./reproRequest.ts";
 import {
   createModelBudget,
   formatFinalizeReproRow,
   isPythonProject,
+  reproFinalRecord,
   resolveTrustedReportedTag,
   run,
   setReproPlannedOutput,
 } from "./trusted.ts";
+
+function reproPlan(overrides: Partial<ReproPlan> = {}): ReproPlan {
+  return {
+    issueNumber: 4,
+    reportedTag: "26.10.1",
+    headSha: "7d21b9b1234567890abcdef1234567890abcdef12",
+    script: "print('BUG_PRESENT')",
+    rationale: "",
+    attemptsUsed: 3,
+    servedModel: "deepseek-v4p1-flash-1214-ultrafast",
+    costUsd: 0.0031,
+    ...overrides,
+  };
+}
+
+function reproResult(overrides: Partial<ReproLaneResult> = {}): ReproLaneResult {
+  return {
+    issueNumber: 4,
+    headSha: "7d21b9b1234567890abcdef1234567890abcdef12",
+    reportedTag: "26.10.1",
+    reported: { exitCode: 0, lastLine: "BUG_PRESENT", markerCount: 1 },
+    head: { exitCode: 0, lastLine: "BUG_ABSENT", markerCount: 1 },
+    status: "verified",
+    reason: "reproduces on reported tag, not on HEAD",
+    label: "verified-repro",
+    ...overrides,
+  };
+}
 
 function githubClient(): GitHubIssueClient {
   return {
@@ -103,6 +134,81 @@ describe("trusted run", () => {
 
     expect(row).toContain("does not reproduce on reported tag");
     expect(row).toContain("over the 4000 character cap");
+  });
+
+  it("builds a fresh record when the card comment has no readable record", () => {
+    const record = reproFinalRecord({
+      previous: null,
+      repository: "owner/name",
+      issueNumber: 4,
+      title: "Reformat produces a line too long",
+      url: "https://github.com/owner/name/issues/4",
+      updatedAt: "2026-12-18T12:00:00Z",
+      plan: reproPlan(),
+      result: reproResult(),
+    });
+
+    expect(record.version).toBe(1);
+    expect(record.kind).toBe("issue");
+    expect(record.checks).toHaveLength(1);
+    expect(record.checks[0]).toMatchObject({
+      id: "reproduction",
+      status: "verified",
+      servedModel: "deepseek-v4p1-flash-1214-ultrafast",
+      costUsd: 0.0031,
+      attemptsUsed: 3,
+    });
+    expect(record.checks[0]?.evidence[0]?.text).toContain("reproduces on reported tag");
+    expect(record.labels).toEqual(["verified-repro"]);
+    expect(record.truncated).toBe(false);
+  });
+
+  it("replaces only the reproduction check of a previous record", () => {
+    const previous: EvidenceCardRecord = {
+      version: 1,
+      repository: "owner/name",
+      number: 4,
+      kind: "issue",
+      title: "Reformat produces a line too long",
+      url: "https://github.com/owner/name/issues/4",
+      updatedAt: "2026-12-18T11:00:00Z",
+      checks: [
+        {
+          id: "claims",
+          status: "verified",
+          evidence: [{ text: "1 claim verified", quote: null, link: null }],
+          servedModel: "glm-5p3",
+          costUsd: 0.01,
+        },
+        {
+          id: "reproduction",
+          status: "unverified",
+          evidence: [{ text: "pending", quote: null, link: null }],
+          servedModel: null,
+          costUsd: null,
+        },
+      ],
+      summary: "1 claim verified.",
+      labels: ["claims-unverified"],
+      truncated: false,
+    };
+
+    const record = reproFinalRecord({
+      previous,
+      repository: "owner/name",
+      issueNumber: 4,
+      title: "Reformat produces a line too long",
+      url: "https://github.com/owner/name/issues/4",
+      updatedAt: "2026-12-18T12:00:00Z",
+      plan: reproPlan(),
+      result: reproResult(),
+    });
+
+    expect(record.checks.map((check) => check.id)).toEqual(["claims", "reproduction"]);
+    expect(record.checks.find((check) => check.id === "claims")).toEqual(previous.checks[0]);
+    expect(record.checks.find((check) => check.id === "reproduction")?.status).toBe("verified");
+    expect(record.labels).toEqual(["claims-unverified", "verified-repro"]);
+    expect(record.updatedAt).toBe("2026-12-18T12:00:00Z");
   });
 
   it("sets repro-planned true and false outputs", () => {

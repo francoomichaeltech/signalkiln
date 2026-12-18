@@ -11,7 +11,15 @@ import {
   type DuplicateCheckInput,
   type FixedCheckInput,
 } from "@signalkiln/core/card";
-import { renderCardMarkdown, renderModelAndCost } from "@signalkiln/core/cardMarkdown";
+import { renderModelAndCost } from "@signalkiln/core/cardMarkdown";
+import {
+  buildEvidenceCardRecord,
+  type CardRecordCheck,
+  cardRecordFromComment,
+  type EvidenceCardRecord,
+  renderCardComment,
+  renderCardRecordComment,
+} from "@signalkiln/core/cardRecord";
 import {
   CLAIMS_SYSTEM_PROMPT,
   type Claim,
@@ -53,7 +61,13 @@ import {
   findFixCandidates,
   maskIssueRefs,
 } from "./fixSearch.ts";
-import { type GitHubIssueClient, replaceCardRow, syncLabels, upsertCard } from "./github/card.ts";
+import {
+  findCardComment,
+  type GitHubIssueClient,
+  replaceCardRow,
+  syncLabels,
+  upsertCard,
+} from "./github/card.ts";
 import {
   buildIntegrityEvidenceCard,
   type IntegrityReportClient,
@@ -784,7 +798,6 @@ export async function run(input: TrustedRunInput): Promise<TrustedRunResult> {
   });
   const repoUrl = input.repoUrl ?? `https://github.com/${owner}/${repo}`;
   const ref = fixed.reportedTag ?? claims.input.ref ?? input.defaultBranch ?? "HEAD";
-  let markdown = renderCardMarkdown(card, { repoUrl, ref });
   if (fixed.reportedTag !== null) {
     try {
       if (!(await isPythonProject(repoDir))) {
@@ -891,8 +904,15 @@ export async function run(input: TrustedRunInput): Promise<TrustedRunResult> {
       duplicate,
       reproduction: reproductionInput,
     });
-    markdown = renderCardMarkdown(card, { repoUrl, ref });
   }
+  const cardRecord = buildEvidenceCardRecord({
+    card,
+    repository: input.repository,
+    title: input.title ?? null,
+    url: `${repoUrl}/issues/${input.issueNumber}`,
+    updatedAt: new Date().toISOString(),
+  });
+  const markdown = renderCardComment(card, { repoUrl, ref }, cardRecord);
   try {
     await upsertCard(input.githubClient, {
       owner,
@@ -928,8 +948,8 @@ export function setReproPlannedOutput(
   setOutput("repro-planned", planned ? "true" : "false");
 }
 
-export function formatFinalizeReproRow(plan: ReproPlan, result: ReproLaneResult): string {
-  const attribution = renderModelAndCost(plan.servedModel, plan.costUsd);
+/** The reproduction evidence text shared by the card row and the card record. Pure. */
+export function reproEvidenceText(plan: ReproPlan, result: ReproLaneResult): string {
   const acceptedAttempt =
     plan.attemptsUsed > 1 ? `; script accepted on attempt ${plan.attemptsUsed} of 3` : "";
   const inputNote =
@@ -937,12 +957,72 @@ export function formatFinalizeReproRow(plan: ReproPlan, result: ReproLaneResult)
       ? ""
       : `; ${plan.reportedInputNote}`;
   return (
-    `| Reproduction | ${result.status === "verified" ? "Verified" : "Unverified"} | ` +
     `reported tag ${result.reportedTag}; HEAD ${result.headSha.slice(0, 7)}; ` +
     `reported last line ${result.reported.lastLine ?? "none"}; ` +
-    `HEAD last line ${result.head.lastLine ?? "none"}; ${result.reason}${acceptedAttempt}${inputNote} | ` +
+    `HEAD last line ${result.head.lastLine ?? "none"}; ${result.reason}${acceptedAttempt}${inputNote}`
+  );
+}
+
+export function formatFinalizeReproRow(plan: ReproPlan, result: ReproLaneResult): string {
+  const attribution = renderModelAndCost(plan.servedModel, plan.costUsd);
+  return (
+    `| Reproduction | ${result.status === "verified" ? "Verified" : "Unverified"} | ` +
+    `${reproEvidenceText(plan, result)} | ` +
     `${attribution.model} | ${attribution.cost} |`
   );
+}
+
+export interface ReproFinalRecordInput {
+  readonly previous: EvidenceCardRecord | null;
+  readonly repository: string;
+  readonly issueNumber: number;
+  readonly title: string | null;
+  readonly url: string | null;
+  readonly updatedAt: string;
+  readonly plan: ReproPlan;
+  readonly result: ReproLaneResult;
+}
+
+/**
+ * Builds the card record for a finalized reproduction: the previous record
+ * with its reproduction check replaced, or a fresh record holding only the
+ * reproduction check when the card had no readable record. Pure.
+ */
+export function reproFinalRecord(input: ReproFinalRecordInput): EvidenceCardRecord {
+  const reproductionCheck: CardRecordCheck = {
+    id: "reproduction",
+    status: input.result.status,
+    evidence: [{ text: reproEvidenceText(input.plan, input.result), quote: null, link: null }],
+    servedModel: input.plan.servedModel,
+    costUsd: input.plan.costUsd,
+    attemptsUsed: input.plan.attemptsUsed,
+  };
+  const resultLabels = input.result.label === null ? [] : [input.result.label];
+  if (input.previous === null) {
+    return {
+      version: 1,
+      repository: input.repository,
+      number: input.issueNumber,
+      kind: "issue",
+      title: input.title,
+      url: input.url,
+      updatedAt: input.updatedAt,
+      checks: [reproductionCheck],
+      summary: "",
+      labels: resultLabels,
+      truncated: false,
+    };
+  }
+  return {
+    ...input.previous,
+    updatedAt: input.updatedAt,
+    checks: [
+      ...input.previous.checks.filter((check) => check.id !== "reproduction"),
+      reproductionCheck,
+    ],
+    labels: [...new Set([...input.previous.labels, ...resultLabels])],
+    truncated: false,
+  };
 }
 
 async function dispatchSecretlessMode(
@@ -1073,10 +1153,15 @@ async function dispatchSecretlessMode(
   }
   const { owner, repo, integrity } = resolution;
   const card = buildIntegrityEvidenceCard(resolution.pullRequestNumber, integrity);
-  const markdown = renderCardMarkdown(card, {
-    repoUrl: `https://github.com/${owner}/${repo}`,
-    ref: integrity.headSha,
+  const repoUrl = `https://github.com/${owner}/${repo}`;
+  const cardRecord = buildEvidenceCardRecord({
+    card,
+    repository: `${owner}/${repo}`,
+    title: null,
+    url: `${repoUrl}/pull/${resolution.pullRequestNumber}`,
+    updatedAt: new Date().toISOString(),
   });
+  const markdown = renderCardComment(card, { repoUrl, ref: integrity.headSha }, cardRecord);
   try {
     await upsertCard(octokit.rest as unknown as GitHubIssueClient, {
       owner,
@@ -1133,13 +1218,31 @@ async function dispatchFinalizeMode(githubToken: string): Promise<void> {
   const octokit = github.getOctokit(githubToken);
   const client = octokit.rest as unknown as GitHubIssueClient;
   const row = formatFinalizeReproRow(plan, result);
+  const existing = await findCardComment(client, {
+    owner,
+    repo,
+    issueNumber: issue.number,
+    botLogin: "github-actions[bot]",
+  });
+  const previous = existing === null ? null : cardRecordFromComment(existing.body);
+  const cardRecord = reproFinalRecord({
+    previous: previous?.ok ? previous.record : null,
+    repository: repository.full_name,
+    issueNumber: issue.number,
+    title: issue.title ?? null,
+    url: `https://github.com/${owner}/${repo}/issues/${issue.number}`,
+    updatedAt: new Date().toISOString(),
+    plan,
+    result,
+  });
   await replaceCardRow(client, {
     owner,
     repo,
     issueNumber: issue.number,
-    markdown: `<!-- signalkiln:evidence-card v1 -->\n### Reproduction\n\nStatus: ${result.status}\nReason: ${result.reason}\n`,
+    markdown: `<!-- signalkiln:evidence-card v1 -->\n### Reproduction\n\nStatus: ${result.status}\nReason: ${result.reason}\n${renderCardRecordComment(cardRecord)}\n`,
     rowTitle: "Reproduction",
     row,
+    cardRecord,
   });
   await syncLabels(client, {
     owner,

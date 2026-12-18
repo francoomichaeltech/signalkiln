@@ -1,5 +1,14 @@
+import type { EvidenceCardRecord } from "@signalkiln/core/cardRecord";
+import { cardRecordFromComment, renderCardRecordComment } from "@signalkiln/core/cardRecord";
 import { describe, expect, it, vi } from "vitest";
-import { EVIDENCE_CARD_MARKER, type GitHubIssueClient, syncLabels, upsertCard } from "./card.ts";
+import {
+  EVIDENCE_CARD_MARKER,
+  type GitHubIssueClient,
+  replaceCardRow,
+  replaceRecordComment,
+  syncLabels,
+  upsertCard,
+} from "./card.ts";
 
 function clientWithComments(
   comments: ReadonlyArray<{
@@ -121,6 +130,76 @@ describe("upsertCard", () => {
         botLogin: "github-actions[bot]",
       }),
     ).rejects.toThrow(/POST .*issues.*comments.*issues: write/);
+  });
+});
+
+describe("replaceCardRow", () => {
+  function recordWith(status: "unverified" | "verified", updatedAt: string): EvidenceCardRecord {
+    return {
+      version: 1,
+      repository: "owner/repo",
+      number: 7,
+      kind: "issue",
+      title: "Bug",
+      url: "https://github.com/owner/repo/issues/7",
+      updatedAt,
+      checks: [
+        {
+          id: "reproduction",
+          status,
+          evidence: [{ text: `reproduction ${status}`, quote: null, link: null }],
+          servedModel: null,
+          costUsd: null,
+        },
+      ],
+      summary: "",
+      labels: [],
+      truncated: false,
+    };
+  }
+
+  it("replaces the reproduction row and the record comment together", async () => {
+    const oldRecord = recordWith("unverified", "2026-12-18T10:00:00Z");
+    const newRecord = recordWith("verified", "2026-12-18T12:00:00Z");
+    const body = [
+      EVIDENCE_CARD_MARKER,
+      "",
+      "| Check | Status | Evidence | Model | Cost |",
+      "| ----- | ------ | -------- | ----- | ---- |",
+      "| Reproduction | Unverified | pending | no model | $0 |",
+      "",
+      "**Summary:** Nothing could be verified from this report; more evidence is needed.",
+      "",
+      "SignalKiln reports evidence only. It never closes, approves or merges anything.",
+      renderCardRecordComment(oldRecord),
+      "",
+    ].join("\n");
+    const client = clientWithComments([{ id: 21, body, user: { login: "signalkiln-bot" } }]);
+
+    await replaceCardRow(client, {
+      owner: "owner",
+      repo: "repo",
+      issueNumber: 7,
+      markdown: `${EVIDENCE_CARD_MARKER}\nfallback`,
+      rowTitle: "Reproduction",
+      row: "| Reproduction | Verified | reproduces on reported tag | no model | $0 |",
+      cardRecord: newRecord,
+    });
+
+    const updated = vi.mocked(client.issues.updateComment).mock.calls[0]?.[0];
+    expect(updated?.body).toContain("| Reproduction | Verified | reproduces on reported tag");
+    expect(updated?.body).not.toContain("| Reproduction | Unverified |");
+    const parsed = cardRecordFromComment(updated?.body ?? "");
+    expect(parsed).toEqual({ ok: true, record: newRecord });
+  });
+
+  it("appends the record comment when the body has none", () => {
+    const record = recordWith("verified", "2026-12-18T12:00:00Z");
+    const updated = replaceRecordComment(
+      `${EVIDENCE_CARD_MARKER}\nSignalKiln reports evidence only. It never closes, approves or merges anything.\n`,
+      record,
+    );
+    expect(cardRecordFromComment(updated)).toEqual({ ok: true, record });
   });
 });
 

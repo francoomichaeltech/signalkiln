@@ -36,6 +36,8 @@ export interface EvidenceCardCheck {
   readonly servedModel: string | null;
   /** The cost the provider reported, when it reported one. Never estimated. */
   readonly costUsd: number | null;
+  /** Attempts the model request used before a valid result, when recorded. */
+  readonly attemptsUsed?: number | null | undefined;
 }
 
 /**
@@ -505,6 +507,7 @@ export function buildEvidenceCard(input: BuildEvidenceCardInput): EvidenceCard {
         evidence: fixedEvidence(input.fixed),
         servedModel: input.fixed.servedModel,
         costUsd: input.fixed.costUsd,
+        attemptsUsed: input.fixed.attemptsUsed ?? null,
       },
       {
         id: DUPLICATE_CHECK_ID,
@@ -565,6 +568,7 @@ export function buildEvidenceCard(input: BuildEvidenceCardInput): EvidenceCard {
               ],
               servedModel: input.reproduction.servedModel ?? null,
               costUsd: input.reproduction.costUsd ?? null,
+              attemptsUsed: input.reproduction.attemptsUsed ?? null,
             },
           ]),
       ...(input.integrity === undefined
