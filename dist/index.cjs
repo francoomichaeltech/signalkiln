@@ -19756,10 +19756,10 @@ Support boolean input list: \`true | True | TRUE | false | False | FALSE\``);
       (0, command_1.issueCommand)("warning", (0, utils_1.toCommandProperties)(properties), message instanceof Error ? message.toString() : message);
     }
     exports2.warning = warning;
-    function notice(message, properties = {}) {
+    function notice2(message, properties = {}) {
       (0, command_1.issueCommand)("notice", (0, utils_1.toCommandProperties)(properties), message instanceof Error ? message.toString() : message);
     }
-    exports2.notice = notice;
+    exports2.notice = notice2;
     function info(message) {
       process.stdout.write(message + os.EOL);
     }
@@ -64999,6 +64999,23 @@ function deduplicate(findings) {
     return true;
   });
 }
+function decideIntegrityStatus(findings, evidence) {
+  if (findings.length > 0) {
+    return { status: "failed", reason: "The PR weakens test coverage.", label: "weakened-tests" };
+  }
+  if (evidence.failBefore && evidence.passAfter) {
+    return {
+      status: "verified",
+      reason: "Tests fail before the change and pass after it.",
+      label: null
+    };
+  }
+  return {
+    status: "unverified",
+    reason: evidence.reason ?? "No fail-before/pass-after evidence is available.",
+    label: null
+  };
+}
 var SKIP_PATTERNS, XFAIL_PATTERNS, ONLY_PATTERNS;
 var init_integrity = __esm({
   "packages/core/src/integrity.ts"() {
@@ -65133,15 +65150,23 @@ function derivePytestNodeIds(unifiedDiff, headSourceByFile) {
       qualified.add(`${file3}::${functionName3}`);
       continue;
     }
-    let className2 = null;
+    const enclosingClasses = [];
     for (const sourceLine of source.split("\n")) {
-      const classMatch = /^class\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(sourceLine);
-      if (classMatch !== null) className2 = classMatch[1] ?? null;
-      const functionMatch = /^\s+(?:async\s+)?def\s+(test[A-Za-z0-9_]*)\s*\(/.exec(sourceLine);
+      if (sourceLine.trim() === "") continue;
+      const indentation = sourceLine.match(/^\s*/)?.[0].length ?? 0;
+      while (enclosingClasses.length > 0 && (enclosingClasses.at(-1)?.indentation ?? -1) >= indentation) {
+        enclosingClasses.pop();
+      }
+      const classMatch = /^\s*class\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(sourceLine);
+      if (classMatch !== null) {
+        enclosingClasses.push({ name: classMatch[1] ?? "", indentation });
+      }
+      const functionMatch = /^\s*(?:async\s+)?def\s+(test[A-Za-z0-9_]*)\s*\(/.exec(sourceLine);
       if (functionMatch?.[1] === functionName3) {
         break;
       }
     }
+    const className2 = enclosingClasses.at(-1)?.name ?? null;
     qualified.add(
       className2 === null ? `${file3}::${functionName3}` : `${file3}::${className2}::${functionName3}`
     );
@@ -65897,6 +65922,7 @@ var init_repro2 = __esm({
 var trusted_exports = {};
 __export(trusted_exports, {
   createModelBudget: () => createModelBudget,
+  isPythonProject: () => isPythonProject,
   main: () => main,
   resolveTrustedReportedTag: () => resolveTrustedReportedTag,
   run: () => run,
@@ -66177,7 +66203,7 @@ function buildEvidenceCard(input2) {
                 input2.reproduction.headSha === null || input2.reproduction.headSha === void 0 ? null : `HEAD ${input2.reproduction.headSha.slice(0, 7)}`,
                 input2.reproduction.reportedLastLine === null || input2.reproduction.reportedLastLine === void 0 ? null : `reported last line ${input2.reproduction.reportedLastLine}`,
                 input2.reproduction.headLastLine === null || input2.reproduction.headLastLine === void 0 ? null : `HEAD last line ${input2.reproduction.headLastLine}`,
-                input2.reproduction.reason ?? "The reproduction check did not run."
+                input2.reproduction.planned === true ? "pending" : input2.reproduction.reason === null || input2.reproduction.reason === "pending" ? "not attempted: reproduction was not planned" : input2.reproduction.reason
               ].filter((text) => text !== null).join("; "),
               quote: null,
               link: null
@@ -67871,6 +67897,9 @@ async function syncLabels(client, input2) {
   }
 }
 
+// packages/action/src/integrityReport.ts
+init_integrity();
+
 // packages/action/src/modes.ts
 init_zod();
 var ACTION_MODE_MAX_BYTES = 64 * 1024;
@@ -67924,7 +67953,15 @@ var integrityArtifactSchema = external_exports.object({
     external_exports.object({
       file: external_exports.string().max(1e3),
       line: external_exports.number().int().positive(),
-      kind: external_exports.string().max(100),
+      kind: external_exports.enum([
+        "deleted-test-file",
+        "deleted-test-function",
+        "added-skip",
+        "added-xfail",
+        "added-only",
+        "fewer-assertions",
+        "assertion-loosened"
+      ]),
       detail: external_exports.string().max(1e3)
     })
   ).max(500),
@@ -67983,6 +68020,122 @@ function validateIntegrityPr(artifact, workflowHeadSha, prNumber, prState, prHea
   }
 }
 
+// packages/action/src/integrityReport.ts
+function messageOf3(error62) {
+  return error62 instanceof Error ? error62.message : String(error62);
+}
+function formatIntegrityCardRow(integrity) {
+  const decision = decideIntegrityStatus(integrity.findings, {
+    failBefore: integrity.baseExitCode === 1,
+    passAfter: integrity.headExitCode === 0,
+    reason: integrity.reason ?? void 0
+  });
+  const detail = integrity.selectedTests === 0 ? integrity.reason ?? "no tests selected" : integrity.baseFailed !== null && integrity.headPassed !== null ? `${integrity.baseFailed} of ${integrity.selectedTests} selected tests fail before, ${integrity.headPassed} of ${integrity.selectedTests} pass after` : `${integrity.selectedTests} selected tests; phases unavailable` + (integrity.reason === null ? "" : `: ${integrity.reason}`);
+  const findings = integrity.findings.map((finding) => `${finding.file}:${finding.line} (${finding.detail})`).join(", ");
+  const explanation = decision.status === "unverified" && integrity.selectedTests > 0 ? `; ${decision.reason}` : "";
+  const rowDetail = [detail, findings === "" ? "" : findings, explanation].filter((part) => part !== "").join("; ");
+  const status = decision.status === "verified" ? "Verified" : decision.status === "failed" ? "Failed" : "Unverified";
+  return {
+    status,
+    row: `| Integrity | ${status} | ${rowDetail} | none | cost not reported |`,
+    weakened: decision.label === "weakened-tests"
+  };
+}
+function repositoryParts(fullName) {
+  const [owner, repo] = fullName.split("/", 2);
+  if (owner === void 0 || repo === void 0) {
+    throw new Error("integrity-report: workflow_run.repository.full_name is invalid.");
+  }
+  return { owner, repo };
+}
+async function resolveIntegrityReport(input2) {
+  const { workflowRun, client } = input2;
+  if (workflowRun.conclusion !== "success") {
+    return {
+      kind: "notice",
+      message: `integrity-report: upstream workflow run ${workflowRun.id} concluded ${workflowRun.conclusion ?? "without a conclusion"}; no card was posted.`
+    };
+  }
+  const fullName = workflowRun.repository?.full_name;
+  if (fullName === void 0) {
+    throw new Error(
+      "integrity-report: workflow_run.repository.full_name was not present in the event payload."
+    );
+  }
+  const { owner, repo } = repositoryParts(fullName);
+  let artifactResponse;
+  try {
+    artifactResponse = await client.actions.listWorkflowRunArtifacts({
+      owner,
+      repo,
+      run_id: workflowRun.id
+    });
+  } catch (error62) {
+    throw new Error(
+      `integrity-report: listing artifacts for run ${workflowRun.id} failed: ${messageOf3(error62)}`
+    );
+  }
+  const artifact = artifactResponse.data.artifacts.find(
+    (candidate) => candidate.name === "signalkiln-integrity"
+  );
+  if (artifact === void 0) {
+    return {
+      kind: "notice",
+      message: `integrity-report: run ${workflowRun.id} has no signalkiln-integrity artifact; no card was posted.`
+    };
+  }
+  validateIntegrityArchiveSize(artifact.size_in_bytes);
+  let archive;
+  try {
+    archive = await client.actions.downloadArtifact({
+      owner,
+      repo,
+      artifact_id: artifact.id,
+      archive_format: "zip",
+      request: { redirect: "follow" }
+    });
+  } catch (error62) {
+    throw new Error(
+      `integrity-report: downloading artifact ${artifact.id} for run ${workflowRun.id} failed: ${messageOf3(error62)}`
+    );
+  }
+  let content;
+  try {
+    content = await input2.extractJson(archive.data);
+  } catch (error62) {
+    throw new Error(
+      `integrity-report: extracting the artifact for run ${workflowRun.id} failed: ${messageOf3(error62)}`
+    );
+  }
+  const integrity = parseJsonArtifact(integrityArtifactSchema, content);
+  let pullRequest;
+  try {
+    pullRequest = await client.pulls.get({
+      owner,
+      repo,
+      pull_number: integrity.prNumber
+    });
+  } catch (error62) {
+    throw new Error(
+      `integrity-report: resolving PR #${integrity.prNumber} failed: ${messageOf3(error62)}`
+    );
+  }
+  validateIntegrityPr(
+    integrity,
+    workflowRun.head_sha,
+    pullRequest.data.number,
+    pullRequest.data.state,
+    pullRequest.data.head.sha
+  );
+  return {
+    kind: "ready",
+    owner,
+    repo,
+    integrity,
+    pullRequestNumber: pullRequest.data.number
+  };
+}
+
 // packages/action/src/repoSearch.ts
 var import_node_child_process2 = require("node:child_process");
 var GIT_TIMEOUT_MS2 = 1e4;
@@ -67998,7 +68151,7 @@ function isTemplatePath(path) {
     (prefix) => path === prefix || path.startsWith(`${prefix}/`) || path.startsWith(`${prefix}.`)
   );
 }
-function messageOf3(error62) {
+function messageOf4(error62) {
   return error62 instanceof Error ? error62.message : String(error62);
 }
 function escapeRegExp2(term) {
@@ -68257,7 +68410,7 @@ function createRepoSearch(options) {
     try {
       sha = await resolveCommitRef(ref);
     } catch (error62) {
-      return { kind: "error", message: messageOf3(error62) };
+      return { kind: "error", message: messageOf4(error62) };
     }
     try {
       switch (claim2.kind) {
@@ -68275,7 +68428,7 @@ function createRepoSearch(options) {
           return { kind: "unsupported" };
       }
     } catch (error62) {
-      return { kind: "error", message: messageOf3(error62) };
+      return { kind: "error", message: messageOf4(error62) };
     }
   }
   async function verifyClaims(claims) {
@@ -68359,8 +68512,33 @@ function createModelBudget(maxCalls = MAX_MODEL_CALLS) {
     remaining: () => Math.max(0, maxCalls - calls)
   };
 }
-function messageOf4(error62) {
+function messageOf5(error62) {
   return error62 instanceof Error ? error62.message : String(error62);
+}
+async function isPythonProject(repoDir) {
+  for (const marker of [
+    "pyproject.toml",
+    "setup.py",
+    "setup.cfg",
+    "requirements.txt",
+    "Pipfile",
+    "tox.ini"
+  ]) {
+    try {
+      await (0, import_promises3.access)((0, import_node_path3.join)(repoDir, marker));
+      return true;
+    } catch (error62) {
+      if (typeof error62 === "object" && error62 !== null && "code" in error62 && error62.code === "ENOENT") {
+        continue;
+      }
+      throw error62;
+    }
+  }
+  const trackedFiles = await (0, import_node_util3.promisify)(import_node_child_process5.execFile)("git", ["ls-files", "--", "*.py"], {
+    cwd: repoDir,
+    timeout: 3e4
+  });
+  return trackedFiles.stdout.trim() !== "";
 }
 function isBot(issue2) {
   if (issue2?.user?.type === "Bot") {
@@ -68443,7 +68621,7 @@ async function runClaimsCheck(client, compactedReport, fullReport, repoDir, budg
     return {
       input: {
         ran: false,
-        reason: `The claim check could not run: ${messageOf4(error62)}`,
+        reason: `The claim check could not run: ${messageOf5(error62)}`,
         ref: null,
         claims: [],
         servedModel: extraction.model,
@@ -68479,7 +68657,7 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
   } catch (error62) {
     return {
       ran: false,
-      reason: `The reported tag could not be resolved: ${messageOf4(error62)}`,
+      reason: `The reported tag could not be resolved: ${messageOf5(error62)}`,
       verified: false,
       commit: null,
       releaseTag: null,
@@ -68522,7 +68700,7 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
   } catch (error62) {
     return {
       ran: false,
-      reason: `The fix search could not run: ${messageOf4(error62)}`,
+      reason: `The fix search could not run: ${messageOf5(error62)}`,
       verified: false,
       commit: null,
       releaseTag: null,
@@ -68665,7 +68843,7 @@ async function runDuplicateCheck(llmClient, githubClient, owner, repo, issueNumb
   } catch (error62) {
     return {
       ran: false,
-      reason: `Could not retrieve the duplicate corpus: ${messageOf4(error62)}.`,
+      reason: `Could not retrieve the duplicate corpus: ${messageOf5(error62)}.`,
       verified: false,
       duplicateOf: null,
       servedModel: null,
@@ -68763,11 +68941,16 @@ async function run(input2) {
   if (input2.isPullRequest) {
     return {
       status: "unverified",
-      summary: "Pull requests are handled by the untrusted lane only."
+      summary: "Pull requests are handled by the untrusted lane only.",
+      reproPlanned: false
     };
   }
   if (input2.bot) {
-    return { status: "unverified", summary: "Issue opened by a bot; no card was posted." };
+    return {
+      status: "unverified",
+      summary: "Issue opened by a bot; no card was posted.",
+      reproPlanned: false
+    };
   }
   const [owner, repo] = input2.repository.split("/", 2);
   if (owner === void 0 || repo === void 0) {
@@ -68793,7 +68976,7 @@ ${input2.body ?? ""}`;
     try {
       llmClient = createLlmClient(resolveLlmConfig(process.env));
     } catch (error62) {
-      throw new Error(`Could not configure the model provider: ${messageOf4(error62)}`);
+      throw new Error(`Could not configure the model provider: ${messageOf5(error62)}`);
     }
   }
   const budget = createModelBudget(MAX_MODEL_CALLS);
@@ -68806,7 +68989,7 @@ ${input2.body ?? ""}`;
     claims = {
       input: {
         ran: false,
-        reason: `The claim check failed: ${messageOf4(error62)}`,
+        reason: `The claim check failed: ${messageOf5(error62)}`,
         ref: null,
         claims: [],
         servedModel: null,
@@ -68820,7 +69003,7 @@ ${input2.body ?? ""}`;
   } catch (error62) {
     fixed = {
       ran: false,
-      reason: `The already-fixed check failed: ${messageOf4(error62)}`,
+      reason: `The already-fixed check failed: ${messageOf5(error62)}`,
       verified: false,
       commit: null,
       releaseTag: null,
@@ -68843,7 +69026,7 @@ ${input2.body ?? ""}`;
   } catch (error62) {
     duplicate = {
       ran: false,
-      reason: `The duplicate check failed: ${messageOf4(error62)}`,
+      reason: `The duplicate check failed: ${messageOf5(error62)}`,
       verified: false,
       duplicateOf: null,
       servedModel: null,
@@ -68854,14 +69037,16 @@ ${input2.body ?? ""}`;
   if (fixed.reportedTag !== null) {
     reproductionInput = {
       ran: false,
-      reason: "pending",
+      reason: "not attempted: reproduction planning has not completed",
       status: "unverified",
       label: null,
+      planned: false,
       reportedTag: fixed.reportedTag,
       servedModel: null,
       costUsd: null
     };
   }
+  let reproPlanned = false;
   let card = buildEvidenceCard({
     item: { number: input2.issueNumber, kind: "issue" },
     claims: claims.input,
@@ -68874,26 +69059,69 @@ ${input2.body ?? ""}`;
   let markdown = renderCardMarkdown(card, { repoUrl, ref });
   if (fixed.reportedTag !== null) {
     try {
-      const extraction = await llmClient.completeJson({
-        system: REPRO_SYSTEM_PROMPT,
-        user: asUntrustedData("bug report", report),
-        schemaName: "reproduction-script",
-        jsonSchema: reproJsonSchema,
-        zodSchema: reproOutputSchema,
-        maxTokens: 2e3
-      });
-      if (extraction.ok) {
-        const validation = validateReproScript(extraction.data.script);
-        if (validation.valid) {
-          const execFileAsync3 = (0, import_node_util3.promisify)(import_node_child_process5.execFile);
-          const head = await execFileAsync3("git", ["rev-parse", "HEAD"], {
-            cwd: repoDir,
-            timeout: 3e4
-          });
-          const headSha = head.stdout.trim();
-          const runnerTemp = process.env.RUNNER_TEMP;
-          if (runnerTemp !== void 0) {
-            const planDir = (0, import_node_path3.join)(runnerTemp, "signalkiln");
+      if (!await isPythonProject(repoDir)) {
+        reproductionInput = {
+          ran: false,
+          reason: "not attempted: repository is not identified as a Python project",
+          status: "unverified",
+          label: null,
+          planned: false,
+          reportedTag: fixed.reportedTag,
+          servedModel: null,
+          costUsd: null
+        };
+      } else if (process.env.RUNNER_TEMP === void 0) {
+        reproductionInput = {
+          ran: false,
+          reason: "not attempted: RUNNER_TEMP is not set",
+          status: "unverified",
+          label: null,
+          planned: false,
+          reportedTag: fixed.reportedTag,
+          servedModel: null,
+          costUsd: null
+        };
+      } else {
+        const extraction = await llmClient.completeJson({
+          system: REPRO_SYSTEM_PROMPT,
+          user: asUntrustedData("bug report", report),
+          schemaName: "reproduction-script",
+          jsonSchema: reproJsonSchema,
+          zodSchema: reproOutputSchema,
+          maxTokens: 2e3
+        });
+        if (!extraction.ok) {
+          reproductionInput = {
+            ran: false,
+            reason: `not attempted: the model declined or could not produce a reproduction script (${extraction.kind}: ${extraction.message})`,
+            status: "unverified",
+            label: null,
+            planned: false,
+            reportedTag: fixed.reportedTag,
+            servedModel: extraction.model ?? null,
+            costUsd: extraction.usage?.costUsd ?? null
+          };
+        } else {
+          const validation = validateReproScript(extraction.data.script);
+          if (!validation.valid) {
+            reproductionInput = {
+              ran: false,
+              reason: `not attempted: the proposed script was rejected (${validation.reason})`,
+              status: "unverified",
+              label: null,
+              planned: false,
+              reportedTag: fixed.reportedTag,
+              servedModel: extraction.model,
+              costUsd: extraction.usage.costUsd
+            };
+          } else {
+            const execFileAsync3 = (0, import_node_util3.promisify)(import_node_child_process5.execFile);
+            const head = await execFileAsync3("git", ["rev-parse", "HEAD"], {
+              cwd: repoDir,
+              timeout: 3e4
+            });
+            const headSha = head.stdout.trim();
+            const planDir = (0, import_node_path3.join)(process.env.RUNNER_TEMP, "signalkiln");
             await (0, import_promises3.mkdir)(planDir, { recursive: true });
             await (0, import_promises3.writeFile)(
               (0, import_node_path3.join)(planDir, "repro-plan.json"),
@@ -68908,29 +69136,41 @@ ${input2.body ?? ""}`;
               }),
               "utf8"
             );
+            reproPlanned = true;
             reproductionInput = {
               ran: false,
               reason: "pending",
               status: "unverified",
               label: null,
+              planned: true,
               reportedTag: fixed.reportedTag,
               headSha,
               servedModel: extraction.model,
               costUsd: extraction.usage.costUsd
             };
-            card = buildEvidenceCard({
-              item: { number: input2.issueNumber, kind: "issue" },
-              claims: claims.input,
-              fixed,
-              duplicate,
-              reproduction: reproductionInput
-            });
-            markdown = renderCardMarkdown(card, { repoUrl, ref });
           }
         }
       }
-    } catch {
+    } catch (error62) {
+      reproductionInput = {
+        ran: false,
+        reason: `not attempted: reproduction planning failed (${messageOf5(error62)})`,
+        status: "unverified",
+        label: null,
+        planned: false,
+        reportedTag: fixed.reportedTag,
+        servedModel: null,
+        costUsd: null
+      };
     }
+    card = buildEvidenceCard({
+      item: { number: input2.issueNumber, kind: "issue" },
+      claims: claims.input,
+      fixed,
+      duplicate,
+      reproduction: reproductionInput
+    });
+    markdown = renderCardMarkdown(card, { repoUrl, ref });
   }
   try {
     await upsertCard(input2.githubClient, {
@@ -68948,23 +69188,23 @@ ${input2.body ?? ""}`;
     });
   } catch (error62) {
     throw new Error(
-      `Failed to post the Evidence Card to ${owner}/${repo}#${input2.issueNumber}: ${messageOf4(error62)}.`
+      `Failed to post the Evidence Card to ${owner}/${repo}#${input2.issueNumber}: ${messageOf5(error62)}.`
     );
   }
   const statuses = card.checks.map((check2) => check2.status);
   const status = statuses.includes("failed") ? "failed" : statuses.includes("verified") ? "verified" : "unverified";
-  return { status, summary: card.summary };
+  return { status, summary: card.summary, reproPlanned };
 }
 function setReproPlannedOutput(setOutput2, planned) {
   setOutput2("repro-planned", planned ? "true" : "false");
 }
 async function dispatchSecretlessMode(mode, githubToken) {
   if (mode === "reproduce") {
-    const runnerTemp2 = process.env.RUNNER_TEMP;
-    if (runnerTemp2 === void 0) {
+    const runnerTemp = process.env.RUNNER_TEMP;
+    if (runnerTemp === void 0) {
       throw new Error("RUNNER_TEMP is not set. Run reproduce mode in a GitHub Actions runner.");
     }
-    const planPath = (0, import_node_path3.join)(runnerTemp2, "signalkiln", "repro-plan.json");
+    const planPath = (0, import_node_path3.join)(runnerTemp, "signalkiln", "repro-plan.json");
     const planContent = await (0, import_promises3.readFile)(planPath, "utf8");
     const plan = parseJsonArtifact(reproPlanSchema, planContent);
     const { runRepro: runRepro2 } = await Promise.resolve().then(() => (init_repro2(), repro_exports2));
@@ -68979,9 +69219,9 @@ async function dispatchSecretlessMode(mode, githubToken) {
       { exitCode: result.reported.exitCode ?? 1, lastLine: result.reported.lastLine ?? "" },
       { exitCode: result.head.exitCode ?? 1, lastLine: result.head.lastLine ?? "" }
     );
-    await (0, import_promises3.mkdir)((0, import_node_path3.join)(runnerTemp2, "signalkiln"), { recursive: true });
+    await (0, import_promises3.mkdir)((0, import_node_path3.join)(runnerTemp, "signalkiln"), { recursive: true });
     await (0, import_promises3.writeFile)(
-      (0, import_node_path3.join)(runnerTemp2, "signalkiln", "repro-result.json"),
+      (0, import_node_path3.join)(runnerTemp, "signalkiln", "repro-result.json"),
       JSON.stringify({
         issueNumber: plan.issueNumber,
         headSha: plan.headSha,
@@ -69010,11 +69250,11 @@ async function dispatchSecretlessMode(mode, githubToken) {
       baseSha: pullRequest.base.sha,
       headSha: pullRequest.head.sha
     });
-    const runnerTemp2 = process.env.RUNNER_TEMP;
-    if (runnerTemp2 === void 0) throw new Error("RUNNER_TEMP is not set.");
-    await (0, import_promises3.mkdir)((0, import_node_path3.join)(runnerTemp2, "signalkiln"), { recursive: true });
+    const runnerTemp = process.env.RUNNER_TEMP;
+    if (runnerTemp === void 0) throw new Error("RUNNER_TEMP is not set.");
+    await (0, import_promises3.mkdir)((0, import_node_path3.join)(runnerTemp, "signalkiln"), { recursive: true });
     await (0, import_promises3.writeFile)(
-      (0, import_node_path3.join)(runnerTemp2, "signalkiln", "integrity-result.json"),
+      (0, import_node_path3.join)(runnerTemp, "signalkiln", "integrity-result.json"),
       JSON.stringify({
         prNumber: pullRequest.number,
         headSha: pullRequest.head.sha,
@@ -69043,90 +69283,60 @@ async function dispatchSecretlessMode(mode, githubToken) {
   if (githubToken === "") {
     throw new Error("A GitHub token is required to download the integrity artifact.");
   }
-  const repository = payload.repository;
-  if (repository?.full_name === void 0) {
-    throw new Error("No repository payload was found for integrity-report mode.");
-  }
-  const [owner, repo] = repository.full_name.split("/", 2);
-  if (owner === void 0 || repo === void 0) throw new Error("Could not parse repository.");
   const octokit = github.getOctokit(githubToken);
-  const artifactResponse = await octokit.rest.actions.listWorkflowRunArtifacts({
-    owner,
-    repo,
-    run_id: workflowRun.id
+  const resolution = await resolveIntegrityReport({
+    workflowRun,
+    client: octokit.rest,
+    extractJson: async (archiveData) => {
+      const archiveBuffer = archiveData instanceof ArrayBuffer ? Buffer.from(archiveData) : Buffer.isBuffer(archiveData) ? archiveData : ArrayBuffer.isView(archiveData) ? Buffer.from(archiveData.buffer, archiveData.byteOffset, archiveData.byteLength) : null;
+      if (archiveBuffer === null) {
+        throw new Error("The integrity artifact download returned no binary ZIP data.");
+      }
+      const runnerTemp = process.env.RUNNER_TEMP;
+      if (runnerTemp === void 0) throw new Error("RUNNER_TEMP is not set.");
+      const zipPath = (0, import_node_path3.join)(runnerTemp, "signalkiln-integrity.zip");
+      await (0, import_promises3.writeFile)(zipPath, archiveBuffer);
+      const execFileAsync3 = (0, import_node_util3.promisify)(import_node_child_process5.execFile);
+      const extracted = await execFileAsync3("unzip", ["-p", zipPath, "integrity-result.json"], {
+        timeout: 3e4,
+        maxBuffer: ACTION_MODE_MAX_BYTES + 1
+      });
+      return extracted.stdout;
+    }
   });
-  const artifact = artifactResponse.data.artifacts.find(
-    (item) => item.name === "signalkiln-integrity"
-  );
-  if (artifact === void 0) {
-    throw new Error("Could not find signalkiln-integrity artifact for the triggering run.");
+  if (resolution.kind === "notice") {
+    core.notice(resolution.message);
+    return;
   }
-  validateIntegrityArchiveSize(artifact.size_in_bytes);
-  const archive = await octokit.rest.actions.downloadArtifact({
-    owner,
-    repo,
-    artifact_id: artifact.id,
-    archive_format: "zip"
-  });
-  const archiveData = archive.data;
-  if (!(archiveData instanceof ArrayBuffer)) {
-    throw new Error("The integrity artifact download returned no binary ZIP data.");
-  }
-  const runnerTemp = process.env.RUNNER_TEMP;
-  if (runnerTemp === void 0) throw new Error("RUNNER_TEMP is not set.");
-  const zipPath = (0, import_node_path3.join)(runnerTemp, "signalkiln-integrity.zip");
-  await (0, import_promises3.writeFile)(zipPath, Buffer.from(archiveData));
-  const execFileAsync3 = (0, import_node_util3.promisify)(import_node_child_process5.execFile);
-  const extracted = await execFileAsync3("unzip", ["-p", zipPath, "integrity-result.json"], {
-    timeout: 3e4,
-    maxBuffer: ACTION_MODE_MAX_BYTES + 1
-  });
-  const integrity = parseJsonArtifact(integrityArtifactSchema, extracted.stdout);
-  const matching = await octokit.rest.pulls.get({
-    owner,
-    repo,
-    pull_number: integrity.prNumber
-  });
-  validateIntegrityPr(
-    integrity,
-    workflowRun.head_sha,
-    matching.data.number,
-    matching.data.state === "open" ? "open" : "closed",
-    matching.data.head.sha
-  );
-  const weakened = integrity.findings.some(
-    (finding) => [
-      "deleted-test-file",
-      "deleted-test-function",
-      "added-skip",
-      "added-xfail",
-      "added-only",
-      "fewer-assertions",
-      "assertion-loosened"
-    ].includes(finding.kind)
-  );
-  const baseFailed = integrity.baseFailed ?? 0;
-  const headPassed = integrity.headPassed ?? 0;
-  const row = `| Integrity | ${weakened ? "Failed" : "Unverified"} | ${baseFailed} of ${integrity.selectedTests} selected tests fail before, ${headPassed} of ${integrity.selectedTests} pass after` + (integrity.findings.length === 0 ? "" : `; ${integrity.findings.map((finding) => `${finding.file}:${finding.line}`).join(", ")}`) + ` | none | cost not reported |`;
-  await replaceCardRow(octokit.rest, {
-    owner,
-    repo,
-    issueNumber: matching.number,
-    markdown: `<!-- signalkiln:evidence-card v1 -->
+  const { owner, repo, integrity } = resolution;
+  const row = formatIntegrityCardRow(integrity);
+  try {
+    await replaceCardRow(octokit.rest, {
+      owner,
+      repo,
+      issueNumber: resolution.pullRequestNumber,
+      markdown: `<!-- signalkiln:evidence-card v1 -->
 ### Integrity
 
-${row}
+${row.row}
 `,
-    botLogin: "github-actions[bot]",
-    rowTitle: "Integrity",
-    row
-  });
-  await syncLabels(octokit.rest, {
-    owner,
-    repo,
-    issueNumber: matching.number,
-    labels: weakened ? ["weakened-tests"] : []
-  });
+      botLogin: "github-actions[bot]",
+      rowTitle: "Integrity",
+      row: row.row
+    });
+  } catch (error62) {
+    throw new Error(`integrity-report: updating the PR Evidence Card failed: ${messageOf5(error62)}`);
+  }
+  try {
+    await syncLabels(octokit.rest, {
+      owner,
+      repo,
+      issueNumber: resolution.pullRequestNumber,
+      labels: row.weakened ? ["weakened-tests"] : []
+    });
+  } catch (error62) {
+    throw new Error(`integrity-report: synchronizing PR labels failed: ${messageOf5(error62)}`);
+  }
 }
 async function dispatchFinalizeMode(githubToken) {
   const runnerTemp = process.env.RUNNER_TEMP;
@@ -69236,7 +69446,7 @@ async function main() {
       return;
     }
     const octokit = github.getOctokit(githubToken);
-    await run({
+    const result = await run({
       repository: repository.full_name,
       issueNumber: issue2.number,
       title: issue2.title,
@@ -69249,19 +69459,9 @@ async function main() {
       repoUrl: repository.html_url,
       githubClient: octokit.rest
     });
-    let reproPlanned = false;
-    const runnerTemp = process.env.RUNNER_TEMP;
-    if (runnerTemp !== void 0) {
-      try {
-        await (0, import_promises3.access)((0, import_node_path3.join)(runnerTemp, "signalkiln", "repro-plan.json"));
-        reproPlanned = true;
-      } catch {
-        reproPlanned = false;
-      }
-    }
-    setReproPlannedOutput(core.setOutput, reproPlanned);
+    setReproPlannedOutput(core.setOutput, result.reproPlanned);
   } catch (error62) {
-    core.setFailed(messageOf4(error62));
+    core.setFailed(messageOf5(error62));
   }
 }
 if (typeof require !== "undefined" && require.main === module) {
@@ -69270,6 +69470,7 @@ if (typeof require !== "undefined" && require.main === module) {
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
   createModelBudget,
+  isPythonProject,
   main,
   resolveTrustedReportedTag,
   run,

@@ -1,4 +1,5 @@
 import { pathToFileURL } from "node:url";
+import { formatIntegrityCardRow } from "./integrityReport.ts";
 import { runPrIntegrity } from "./untrusted/prIntegrity.ts";
 
 const USAGE = "Usage: pnpm integrity-smoke -- --repo <dir> --base <sha> --head <sha> [--no-run]";
@@ -39,13 +40,7 @@ export function parseIntegritySmokeArgs(argv: ReadonlyArray<string>): IntegrityS
 }
 
 export function renderIntegrityCardRow(result: Awaited<ReturnType<typeof runPrIntegrity>>): string {
-  const status =
-    result.findings.length > 0
-      ? "Failed"
-      : result.baseExitCode === 1 && result.headExitCode === 0
-        ? "Verified"
-        : "Unverified";
-  return `| Integrity | ${status} | ${result.reason ?? `${result.findings.length} findings`} | none | cost not reported |`;
+  return formatIntegrityCardRow(result).row;
 }
 
 async function main(argv: ReadonlyArray<string>): Promise<number> {

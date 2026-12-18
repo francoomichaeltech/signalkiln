@@ -1,9 +1,15 @@
+import { execFile } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
 import type { Claim } from "@signalkiln/core/claims";
 import type { LlmClient } from "@signalkiln/llm";
 import { describe, expect, it, vi } from "vitest";
 import type { GitHubIssueClient } from "./github/card.ts";
 import {
   createModelBudget,
+  isPythonProject,
   resolveTrustedReportedTag,
   run,
   setReproPlannedOutput,
@@ -42,6 +48,28 @@ describe("trusted run", () => {
     const falseValues = new Map<string, string>();
     setReproPlannedOutput((name, value) => falseValues.set(name, value), false);
     expect(falseValues.get("repro-planned")).toBe("false");
+  });
+  it("recognizes Python projects from their project markers", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "signalkiln-python-project-"));
+    try {
+      await promisify(execFile)("git", ["init", "--initial-branch=main"], { cwd: directory });
+      expect(await isPythonProject(directory)).toBe(false);
+      await writeFile(join(directory, "pyproject.toml"), "[project]\nname = 'sample'\n");
+      expect(await isPythonProject(directory)).toBe(true);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+  it("recognizes Python repositories from tracked source files", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "signalkiln-python-source-"));
+    try {
+      await promisify(execFile)("git", ["init", "--initial-branch=main"], { cwd: directory });
+      await writeFile(join(directory, "main.py"), "print('hello')\n");
+      await promisify(execFile)("git", ["add", "main.py"], { cwd: directory });
+      expect(await isPythonProject(directory)).toBe(true);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
   it("resolves tag order a, b, c and d", async () => {
     const tags = [

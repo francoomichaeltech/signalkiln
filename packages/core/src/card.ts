@@ -118,6 +118,7 @@ export interface ReproductionCheckInput {
   readonly reason: string | null;
   readonly status: CheckStatus;
   readonly label: "verified-repro" | null;
+  readonly planned?: boolean | undefined;
   readonly reportedTag?: string | null | undefined;
   readonly headSha?: string | null | undefined;
   readonly reportedLastLine?: string | null | undefined;
@@ -528,7 +529,12 @@ export function buildEvidenceCard(input: BuildEvidenceCardInput): EvidenceCard {
                     input.reproduction.headLastLine === undefined
                       ? null
                       : `HEAD last line ${input.reproduction.headLastLine}`,
-                    input.reproduction.reason ?? "The reproduction check did not run.",
+                    input.reproduction.planned === true
+                      ? "pending"
+                      : input.reproduction.reason === null ||
+                          input.reproduction.reason === "pending"
+                        ? "not attempted: reproduction was not planned"
+                        : input.reproduction.reason,
                   ]
                     .filter((text): text is string => text !== null)
                     .join("; "),

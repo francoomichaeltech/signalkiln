@@ -60,7 +60,15 @@ export const integrityArtifactSchema = z.object({
       z.object({
         file: z.string().max(1000),
         line: z.number().int().positive(),
-        kind: z.string().max(100),
+        kind: z.enum([
+          "deleted-test-file",
+          "deleted-test-function",
+          "added-skip",
+          "added-xfail",
+          "added-only",
+          "fewer-assertions",
+          "assertion-loosened",
+        ]),
         detail: z.string().max(1000),
       }),
     )

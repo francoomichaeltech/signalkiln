@@ -123,6 +123,28 @@ describe("PR integrity Docker command", () => {
     ]);
   });
 
+  it("does not qualify a top-level pytest function with a later class", () => {
+    const diff = [
+      "diff --git a/tests/test_sample.py b/tests/test_sample.py",
+      "--- a/tests/test_sample.py",
+      "+++ b/tests/test_sample.py",
+      "@@ -1,2 +1,3 @@",
+      "+@pytest.mark.skip",
+      " def test_top_level(self):",
+    ].join("\n");
+    const source = [
+      "def test_top_level(self):",
+      "    assert True",
+      "",
+      "class TestLater:",
+      "    def test_other(self):",
+      "        assert True",
+    ].join("\n");
+    expect(derivePytestNodeIds(diff, new Map([["tests/test_sample.py", source]]))).toEqual([
+      "tests/test_sample.py::test_top_level",
+    ]);
+  });
+
   it("reports pytest exit meanings and only real phase counts", () => {
     expect(pytestExitMeaning(2)).toContain("interrupted");
     expect(pytestExitMeaning(4)).toContain("usage");

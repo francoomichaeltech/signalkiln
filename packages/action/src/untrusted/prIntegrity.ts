@@ -186,15 +186,26 @@ export function derivePytestNodeIds(
       qualified.add(`${file}::${functionName}`);
       continue;
     }
-    let className: string | null = null;
+    const enclosingClasses: { readonly name: string; readonly indentation: number }[] = [];
     for (const sourceLine of source.split("\n")) {
-      const classMatch = /^class\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(sourceLine);
-      if (classMatch !== null) className = classMatch[1] ?? null;
-      const functionMatch = /^\s+(?:async\s+)?def\s+(test[A-Za-z0-9_]*)\s*\(/.exec(sourceLine);
+      if (sourceLine.trim() === "") continue;
+      const indentation = sourceLine.match(/^\s*/)?.[0].length ?? 0;
+      while (
+        enclosingClasses.length > 0 &&
+        (enclosingClasses.at(-1)?.indentation ?? -1) >= indentation
+      ) {
+        enclosingClasses.pop();
+      }
+      const classMatch = /^\s*class\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(sourceLine);
+      if (classMatch !== null) {
+        enclosingClasses.push({ name: classMatch[1] ?? "", indentation });
+      }
+      const functionMatch = /^\s*(?:async\s+)?def\s+(test[A-Za-z0-9_]*)\s*\(/.exec(sourceLine);
       if (functionMatch?.[1] === functionName) {
         break;
       }
     }
+    const className = enclosingClasses.at(-1)?.name ?? null;
     qualified.add(
       className === null ? `${file}::${functionName}` : `${file}::${className}::${functionName}`,
     );

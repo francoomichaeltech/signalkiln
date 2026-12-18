@@ -61,14 +61,17 @@ import {
 } from "./fixSearch.ts";
 import { type GitHubIssueClient, replaceCardRow, syncLabels, upsertCard } from "./github/card.ts";
 import {
+  formatIntegrityCardRow,
+  type IntegrityReportClient,
+  type IntegrityWorkflowRun,
+  resolveIntegrityReport,
+} from "./integrityReport.ts";
+import {
   ACTION_MODE_MAX_BYTES,
-  integrityArtifactSchema,
   modeSchema,
   parseJsonArtifact,
   reproPlanSchema,
   reproResultSchema,
-  validateIntegrityArchiveSize,
-  validateIntegrityPr,
 } from "./modes.ts";
 import { createRepoSearch, type RepoSearch } from "./repoSearch.ts";
 
@@ -100,6 +103,7 @@ export interface TrustedRunInput {
 export interface TrustedRunResult {
   readonly status: CheckStatus;
   readonly summary: string;
+  readonly reproPlanned: boolean;
 }
 
 interface IssueListClient {
@@ -143,6 +147,37 @@ export function createModelBudget(maxCalls: number = MAX_MODEL_CALLS): {
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+export async function isPythonProject(repoDir: string): Promise<boolean> {
+  for (const marker of [
+    "pyproject.toml",
+    "setup.py",
+    "setup.cfg",
+    "requirements.txt",
+    "Pipfile",
+    "tox.ini",
+  ]) {
+    try {
+      await access(join(repoDir, marker));
+      return true;
+    } catch (error) {
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === "ENOENT"
+      ) {
+        continue;
+      }
+      throw error;
+    }
+  }
+  const trackedFiles = await promisify(execFile)("git", ["ls-files", "--", "*.py"], {
+    cwd: repoDir,
+    timeout: 30_000,
+  });
+  return trackedFiles.stdout.trim() !== "";
 }
 
 function isBot(issue: TrustedIssueRecord | undefined): boolean {
@@ -608,10 +643,15 @@ export async function run(input: TrustedRunInput): Promise<TrustedRunResult> {
     return {
       status: "unverified",
       summary: "Pull requests are handled by the untrusted lane only.",
+      reproPlanned: false,
     };
   }
   if (input.bot) {
-    return { status: "unverified", summary: "Issue opened by a bot; no card was posted." };
+    return {
+      status: "unverified",
+      summary: "Issue opened by a bot; no card was posted.",
+      reproPlanned: false,
+    };
   }
   const [owner, repo] = input.repository.split("/", 2);
   if (owner === undefined || repo === undefined) {
@@ -701,6 +741,7 @@ export async function run(input: TrustedRunInput): Promise<TrustedRunResult> {
         readonly reason: string | null;
         readonly status: "verified" | "failed" | "unverified";
         readonly label: "verified-repro" | null;
+        readonly planned?: boolean;
         readonly reportedTag?: string | null;
         readonly headSha?: string | null;
         readonly reportedLastLine?: string | null;
@@ -712,14 +753,16 @@ export async function run(input: TrustedRunInput): Promise<TrustedRunResult> {
   if (fixed.reportedTag !== null) {
     reproductionInput = {
       ran: false,
-      reason: "pending",
+      reason: "not attempted: reproduction planning has not completed",
       status: "unverified",
       label: null,
+      planned: false,
       reportedTag: fixed.reportedTag,
       servedModel: null,
       costUsd: null,
     };
   }
+  let reproPlanned = false;
   let card = buildEvidenceCard({
     item: { number: input.issueNumber, kind: "issue" },
     claims: claims.input,
@@ -732,26 +775,71 @@ export async function run(input: TrustedRunInput): Promise<TrustedRunResult> {
   let markdown = renderCardMarkdown(card, { repoUrl, ref });
   if (fixed.reportedTag !== null) {
     try {
-      const extraction = await llmClient.completeJson({
-        system: REPRO_SYSTEM_PROMPT,
-        user: asUntrustedData("bug report", report),
-        schemaName: "reproduction-script",
-        jsonSchema: reproJsonSchema,
-        zodSchema: reproOutputSchema,
-        maxTokens: 2000,
-      });
-      if (extraction.ok) {
-        const validation = validateReproScript(extraction.data.script);
-        if (validation.valid) {
-          const execFileAsync = promisify(execFile);
-          const head = await execFileAsync("git", ["rev-parse", "HEAD"], {
-            cwd: repoDir,
-            timeout: 30_000,
-          });
-          const headSha = head.stdout.trim();
-          const runnerTemp = process.env.RUNNER_TEMP;
-          if (runnerTemp !== undefined) {
-            const planDir = join(runnerTemp, "signalkiln");
+      if (!(await isPythonProject(repoDir))) {
+        reproductionInput = {
+          ran: false,
+          reason: "not attempted: repository is not identified as a Python project",
+          status: "unverified",
+          label: null,
+          planned: false,
+          reportedTag: fixed.reportedTag,
+          servedModel: null,
+          costUsd: null,
+        };
+      } else if (process.env.RUNNER_TEMP === undefined) {
+        reproductionInput = {
+          ran: false,
+          reason: "not attempted: RUNNER_TEMP is not set",
+          status: "unverified",
+          label: null,
+          planned: false,
+          reportedTag: fixed.reportedTag,
+          servedModel: null,
+          costUsd: null,
+        };
+      } else {
+        const extraction = await llmClient.completeJson({
+          system: REPRO_SYSTEM_PROMPT,
+          user: asUntrustedData("bug report", report),
+          schemaName: "reproduction-script",
+          jsonSchema: reproJsonSchema,
+          zodSchema: reproOutputSchema,
+          maxTokens: 2000,
+        });
+        if (!extraction.ok) {
+          reproductionInput = {
+            ran: false,
+            reason:
+              `not attempted: the model declined or could not produce a reproduction script ` +
+              `(${extraction.kind}: ${extraction.message})`,
+            status: "unverified",
+            label: null,
+            planned: false,
+            reportedTag: fixed.reportedTag,
+            servedModel: extraction.model ?? null,
+            costUsd: extraction.usage?.costUsd ?? null,
+          };
+        } else {
+          const validation = validateReproScript(extraction.data.script);
+          if (!validation.valid) {
+            reproductionInput = {
+              ran: false,
+              reason: `not attempted: the proposed script was rejected (${validation.reason})`,
+              status: "unverified",
+              label: null,
+              planned: false,
+              reportedTag: fixed.reportedTag,
+              servedModel: extraction.model,
+              costUsd: extraction.usage.costUsd,
+            };
+          } else {
+            const execFileAsync = promisify(execFile);
+            const head = await execFileAsync("git", ["rev-parse", "HEAD"], {
+              cwd: repoDir,
+              timeout: 30_000,
+            });
+            const headSha = head.stdout.trim();
+            const planDir = join(process.env.RUNNER_TEMP, "signalkiln");
             await mkdir(planDir, { recursive: true });
             await writeFile(
               join(planDir, "repro-plan.json"),
@@ -766,30 +854,41 @@ export async function run(input: TrustedRunInput): Promise<TrustedRunResult> {
               }),
               "utf8",
             );
+            reproPlanned = true;
             reproductionInput = {
               ran: false,
               reason: "pending",
               status: "unverified",
               label: null,
+              planned: true,
               reportedTag: fixed.reportedTag,
               headSha,
               servedModel: extraction.model,
               costUsd: extraction.usage.costUsd,
             };
-            card = buildEvidenceCard({
-              item: { number: input.issueNumber, kind: "issue" },
-              claims: claims.input,
-              fixed,
-              duplicate,
-              reproduction: reproductionInput,
-            });
-            markdown = renderCardMarkdown(card, { repoUrl, ref });
           }
         }
       }
-    } catch {
-      // A reproduction planning failure does not block the main Evidence Card.
+    } catch (error) {
+      reproductionInput = {
+        ran: false,
+        reason: `not attempted: reproduction planning failed (${messageOf(error)})`,
+        status: "unverified",
+        label: null,
+        planned: false,
+        reportedTag: fixed.reportedTag,
+        servedModel: null,
+        costUsd: null,
+      };
     }
+    card = buildEvidenceCard({
+      item: { number: input.issueNumber, kind: "issue" },
+      claims: claims.input,
+      fixed,
+      duplicate,
+      reproduction: reproductionInput,
+    });
+    markdown = renderCardMarkdown(card, { repoUrl, ref });
   }
   try {
     await upsertCard(input.githubClient, {
@@ -816,7 +915,7 @@ export async function run(input: TrustedRunInput): Promise<TrustedRunResult> {
     : statuses.includes("verified")
       ? "verified"
       : "unverified";
-  return { status, summary: card.summary };
+  return { status, summary: card.summary, reproPlanned };
 }
 
 export function setReproPlannedOutput(
@@ -911,9 +1010,7 @@ async function dispatchSecretlessMode(
     return;
   }
   const payload = github.context.payload;
-  const workflowRun = payload.workflow_run as
-    | { readonly head_sha: string; readonly id: number }
-    | undefined;
+  const workflowRun = payload.workflow_run as IntegrityWorkflowRun | undefined;
   if (workflowRun === undefined) {
     throw new Error(
       "No workflow_run payload was found. Run integrity-report for workflow_run events.",
@@ -922,94 +1019,63 @@ async function dispatchSecretlessMode(
   if (githubToken === "") {
     throw new Error("A GitHub token is required to download the integrity artifact.");
   }
-  const repository = payload.repository;
-  if (repository?.full_name === undefined) {
-    throw new Error("No repository payload was found for integrity-report mode.");
-  }
-  const [owner, repo] = repository.full_name.split("/", 2);
-  if (owner === undefined || repo === undefined) throw new Error("Could not parse repository.");
   const octokit = github.getOctokit(githubToken);
-  const artifactResponse = await octokit.rest.actions.listWorkflowRunArtifacts({
-    owner,
-    repo,
-    run_id: workflowRun.id,
+  const resolution = await resolveIntegrityReport({
+    workflowRun,
+    client: octokit.rest as unknown as IntegrityReportClient,
+    extractJson: async (archiveData) => {
+      const archiveBuffer =
+        archiveData instanceof ArrayBuffer
+          ? Buffer.from(archiveData)
+          : Buffer.isBuffer(archiveData)
+            ? archiveData
+            : ArrayBuffer.isView(archiveData)
+              ? Buffer.from(archiveData.buffer, archiveData.byteOffset, archiveData.byteLength)
+              : null;
+      if (archiveBuffer === null) {
+        throw new Error("The integrity artifact download returned no binary ZIP data.");
+      }
+      const runnerTemp = process.env.RUNNER_TEMP;
+      if (runnerTemp === undefined) throw new Error("RUNNER_TEMP is not set.");
+      const zipPath = join(runnerTemp, "signalkiln-integrity.zip");
+      await writeFile(zipPath, archiveBuffer);
+      const execFileAsync = promisify(execFile);
+      const extracted = await execFileAsync("unzip", ["-p", zipPath, "integrity-result.json"], {
+        timeout: 30_000,
+        maxBuffer: ACTION_MODE_MAX_BYTES + 1,
+      });
+      return extracted.stdout;
+    },
   });
-  const artifact = artifactResponse.data.artifacts.find(
-    (item: { readonly name: string; readonly size_in_bytes: number }) =>
-      item.name === "signalkiln-integrity",
-  );
-  if (artifact === undefined) {
-    throw new Error("Could not find signalkiln-integrity artifact for the triggering run.");
+  if (resolution.kind === "notice") {
+    core.notice(resolution.message);
+    return;
   }
-  validateIntegrityArchiveSize(artifact.size_in_bytes);
-  const archive = await octokit.rest.actions.downloadArtifact({
-    owner,
-    repo,
-    artifact_id: artifact.id,
-    archive_format: "zip",
-  });
-  const archiveData = archive.data as unknown;
-  if (!(archiveData instanceof ArrayBuffer)) {
-    throw new Error("The integrity artifact download returned no binary ZIP data.");
+  const { owner, repo, integrity } = resolution;
+  const row = formatIntegrityCardRow(integrity);
+  try {
+    await replaceCardRow(octokit.rest as unknown as GitHubIssueClient, {
+      owner,
+      repo,
+      issueNumber: resolution.pullRequestNumber,
+      markdown: `<!-- signalkiln:evidence-card v1 -->\n### Integrity\n\n${row.row}\n`,
+      botLogin: "github-actions[bot]",
+      rowTitle: "Integrity",
+      row: row.row,
+    });
+  } catch (error) {
+    throw new Error(`integrity-report: updating the PR Evidence Card failed: ${messageOf(error)}`);
   }
-  const runnerTemp = process.env.RUNNER_TEMP;
-  if (runnerTemp === undefined) throw new Error("RUNNER_TEMP is not set.");
-  const zipPath = join(runnerTemp, "signalkiln-integrity.zip");
-  await writeFile(zipPath, Buffer.from(archiveData));
-  const execFileAsync = promisify(execFile);
-  const extracted = await execFileAsync("unzip", ["-p", zipPath, "integrity-result.json"], {
-    timeout: 30_000,
-    maxBuffer: ACTION_MODE_MAX_BYTES + 1,
-  });
-  const integrity = parseJsonArtifact(integrityArtifactSchema, extracted.stdout);
-  const matching = await octokit.rest.pulls.get({
-    owner,
-    repo,
-    pull_number: integrity.prNumber,
-  });
-  validateIntegrityPr(
-    integrity,
-    workflowRun.head_sha,
-    matching.data.number,
-    matching.data.state === "open" ? "open" : "closed",
-    matching.data.head.sha,
-  );
-  const weakened = integrity.findings.some((finding) =>
-    [
-      "deleted-test-file",
-      "deleted-test-function",
-      "added-skip",
-      "added-xfail",
-      "added-only",
-      "fewer-assertions",
-      "assertion-loosened",
-    ].includes(finding.kind),
-  );
-  const baseFailed = integrity.baseFailed ?? 0;
-  const headPassed = integrity.headPassed ?? 0;
-  const row =
-    `| Integrity | ${weakened ? "Failed" : "Unverified"} | ` +
-    `${baseFailed} of ${integrity.selectedTests} selected tests fail before, ` +
-    `${headPassed} of ${integrity.selectedTests} pass after` +
-    (integrity.findings.length === 0
-      ? ""
-      : `; ${integrity.findings.map((finding) => `${finding.file}:${finding.line}`).join(", ")}`) +
-    ` | none | cost not reported |`;
-  await replaceCardRow(octokit.rest as unknown as GitHubIssueClient, {
-    owner,
-    repo,
-    issueNumber: matching.number,
-    markdown: `<!-- signalkiln:evidence-card v1 -->\n### Integrity\n\n${row}\n`,
-    botLogin: "github-actions[bot]",
-    rowTitle: "Integrity",
-    row,
-  });
-  await syncLabels(octokit.rest as unknown as GitHubIssueClient, {
-    owner,
-    repo,
-    issueNumber: matching.number,
-    labels: weakened ? ["weakened-tests"] : [],
-  });
+  try {
+    await syncLabels(octokit.rest as unknown as GitHubIssueClient, {
+      owner,
+      repo,
+      issueNumber: resolution.pullRequestNumber,
+      labels: row.weakened ? ["weakened-tests"] : [],
+    });
+  } catch (error) {
+    throw new Error(`integrity-report: synchronizing PR labels failed: ${messageOf(error)}`);
+  }
 }
 
 async function dispatchFinalizeMode(githubToken: string): Promise<void> {
@@ -1121,7 +1187,7 @@ export async function main(): Promise<void> {
       return;
     }
     const octokit = github.getOctokit(githubToken);
-    await run({
+    const result = await run({
       repository: repository.full_name,
       issueNumber: issue.number,
       title: issue.title,
@@ -1134,17 +1200,7 @@ export async function main(): Promise<void> {
       repoUrl: repository.html_url,
       githubClient: octokit.rest as unknown as GitHubIssueClient,
     });
-    let reproPlanned = false;
-    const runnerTemp = process.env.RUNNER_TEMP;
-    if (runnerTemp !== undefined) {
-      try {
-        await access(join(runnerTemp, "signalkiln", "repro-plan.json"));
-        reproPlanned = true;
-      } catch {
-        reproPlanned = false;
-      }
-    }
-    setReproPlannedOutput(core.setOutput, reproPlanned);
+    setReproPlannedOutput(core.setOutput, result.reproPlanned);
   } catch (error) {
     core.setFailed(messageOf(error));
   }

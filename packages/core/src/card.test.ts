@@ -577,6 +577,42 @@ describe("buildEvidenceCard", () => {
     );
   });
 
+  it("shows pending only when reproduction was planned", () => {
+    const planned = buildEvidenceCard(
+      input({
+        reproduction: {
+          ran: false,
+          reason: "pending",
+          status: "unverified",
+          label: null,
+          planned: true,
+          reportedTag: "26.10.1",
+        },
+      }),
+    );
+    const plannedEvidence =
+      planned.checks.find((check) => check.id === "reproduction")?.evidence[0]?.text ?? "";
+    expect(plannedEvidence).toContain("pending");
+    expect(plannedEvidence).not.toContain("not attempted");
+
+    const notPlanned = buildEvidenceCard(
+      input({
+        reproduction: {
+          ran: false,
+          reason: "not attempted: the model declined to produce a script",
+          status: "unverified",
+          label: null,
+          planned: false,
+          reportedTag: "26.10.1",
+        },
+      }),
+    );
+    const notPlannedEvidence =
+      notPlanned.checks.find((check) => check.id === "reproduction")?.evidence[0]?.text ?? "";
+    expect(notPlannedEvidence).toContain("not attempted: the model declined to produce a script");
+    expect(notPlannedEvidence).not.toContain("pending");
+  });
+
   it("shows Integrity counts and findings and labels weakened-tests only for weakening", () => {
     const card = buildEvidenceCard(
       input({
