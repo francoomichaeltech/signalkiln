@@ -3,7 +3,10 @@ import type { CheckStatus } from "./index.ts";
 export const REPRO_SYSTEM_PROMPT = `You write a small Python reproduction script for the bug report.
 The script may use only the project and the Python standard library.
 Keep it at most 60 lines and 4096 characters.
-Do not use network imports or networking APIs, do not read or write files outside the working directory, and do not create subprocesses.
+All file work must happen inside a tempfile.TemporaryDirectory() context. Never read or write paths outside that directory.
+To simulate the filesystem root, home, or another location, monkeypatch the library function that resolves it (for example, the project-root lookup) instead of touching the real path.
+Never call os.chdir("/").
+Do not use network imports or networking APIs, and do not create subprocesses.
 Do not catch exceptions. Let errors propagate.
 Print exactly one marker as the script's last line: BUG_PRESENT or BUG_ABSENT.
 Return only the script as plain text inside exactly one fenced Python code block. Do not return JSON.
@@ -44,6 +47,32 @@ export function parseReproScriptBlock(content: string): ReproBlockParseResult {
 
 const FORBIDDEN_IMPORTS = ["socket", "urllib", "requests", "http", "subprocess", "ctypes"];
 
+const FORBIDDEN_PATH_PATTERNS: ReadonlyArray<{
+  readonly pattern: RegExp;
+  readonly reason: string;
+}> = [
+  {
+    pattern: /\bPath\s*\.\s*home\s*\(\s*\)/,
+    reason: "Path.home() can access the real home directory.",
+  },
+  {
+    pattern: /\bexpanduser\s*\(/,
+    reason: "expanduser() can resolve paths in the real home directory.",
+  },
+  {
+    pattern: /\bPath\s*\(\s*(['"])\/\1\s*\)/,
+    reason: "Path('/') accesses the filesystem root outside TemporaryDirectory.",
+  },
+  {
+    pattern: /\bos\s*\.\s*chdir\s*\(\s*(?:[rRuUbBfF]{0,2})?(['"])[/~]/,
+    reason: "os.chdir() with an absolute path can leave TemporaryDirectory.",
+  },
+  {
+    pattern: /(?:[rRuUbBfF]{0,2})(?:"""|'''|"|')[/~]/,
+    reason: "absolute path string literals are not allowed outside TemporaryDirectory.",
+  },
+];
+
 export function validateReproScript(script: string): ReproValidation {
   let utf8Bytes = 0;
   for (const character of script) {
@@ -73,6 +102,11 @@ export function validateReproScript(script: string): ReproValidation {
       valid: false,
       reason: "The reproduction script catches exceptions; let errors propagate.",
     };
+  }
+  for (const rule of FORBIDDEN_PATH_PATTERNS) {
+    if (rule.pattern.test(script)) {
+      return { valid: false, reason: rule.reason };
+    }
   }
   return { valid: true, reason: null };
 }

@@ -80,6 +80,71 @@ describe("decideReproStatus", () => {
 });
 
 describe("validateReproScript", () => {
+  it("rejects absolute path literals, home lookup, expanduser and absolute directory changes", () => {
+    const invalidScripts = [
+      {
+        script: "open('/root/.gitignore')",
+        reason: "absolute path string literals",
+      },
+      {
+        script: "Path('~/project/.gitignore')",
+        reason: "absolute path string literals",
+      },
+      {
+        script: "Path.home() / '.gitignore'",
+        reason: "Path.home()",
+      },
+      {
+        script: "os.path.expanduser('~/.gitignore')",
+        reason: "expanduser()",
+      },
+      {
+        script: "expanduser('~/project')",
+        reason: "expanduser()",
+      },
+      {
+        script: "os.chdir('/root')",
+        reason: "os.chdir() with an absolute path",
+      },
+      {
+        script: "Path('/')",
+        reason: "Path('/')",
+      },
+    ];
+
+    for (const { script, reason } of invalidScripts) {
+      expect(validateReproScript(script), script).toMatchObject({
+        valid: false,
+        reason: expect.stringContaining(reason),
+      });
+    }
+  });
+
+  it("accepts the issue 4 pattern with a temporary directory and patched project-root lookup", () => {
+    const script = `import tempfile
+from pathlib import Path
+from unittest.mock import patch
+import black.files
+
+with tempfile.TemporaryDirectory() as temporary_directory:
+    root = Path(temporary_directory)
+    (root / "pyproject.toml").write_text("[tool.black]\\n")
+    with patch("black.files.find_project_root", return_value=(root, "pyproject.toml")):
+        project_root, _ = black.files.find_project_root((root / "sample.py",), None)
+        assert project_root == root
+print("BUG_PRESENT")`;
+
+    expect(validateReproScript(script)).toEqual({ valid: true, reason: null });
+  });
+
+  it("rejects the /root/.gitignore read pattern", () => {
+    const validation = validateReproScript(
+      'from pathlib import Path\nPath("/root/.gitignore").read_text()',
+    );
+    expect(validation.valid).toBe(false);
+    expect(validation.reason).toContain("absolute path string literals");
+  });
+
   it("rejects each forbidden import", () => {
     for (const forbidden of ["socket", "urllib", "requests", "http", "subprocess", "ctypes"]) {
       const script =
