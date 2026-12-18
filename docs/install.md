@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: francoomichaeltech/signalkiln@main
+      - uses: francoomichaeltech/signalkiln@v1
         id: signalkiln
         with:
           mode: check
@@ -48,7 +48,7 @@ jobs:
         with:
           name: signalkiln-repro-plan
           path: ${{ runner.temp }}/signalkiln
-      - uses: francoomichaeltech/signalkiln@main
+      - uses: francoomichaeltech/signalkiln@v1
         with:
           mode: reproduce
       - uses: actions/upload-artifact@v7
@@ -73,7 +73,7 @@ jobs:
         with:
           name: signalkiln-repro-plan
           path: ${{ runner.temp }}/signalkiln
-      - uses: francoomichaeltech/signalkiln@main
+      - uses: francoomichaeltech/signalkiln@v1
         with:
           mode: finalize
           github-token: ${{ github.token }}
@@ -100,7 +100,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: francoomichaeltech/signalkiln@main
+      - uses: francoomichaeltech/signalkiln@v1
         with:
           mode: integrity
       - uses: actions/upload-artifact@v7
@@ -132,7 +132,7 @@ jobs:
   report:
     runs-on: ubuntu-latest
     steps:
-      - uses: francoomichaeltech/signalkiln@main
+      - uses: francoomichaeltech/signalkiln@v1
         with:
           mode: integrity-report
           github-token: ${{ github.token }}

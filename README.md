@@ -76,7 +76,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: francoomichaeltech/signalkiln@main
+      - uses: francoomichaeltech/signalkiln@v1
         id: signalkiln
         with:
           mode: check

@@ -4,7 +4,7 @@
 
 export const REPOSITORY_URL = "https://github.com/francoomichaeltech/signalkiln";
 export const DEMO_REPOSITORY_URL = "https://github.com/francoomichaeltech/signalkiln-demo";
-export const INSTALL_USES = "uses: francoomichaeltech/signalkiln@main";
+export const INSTALL_USES = "uses: francoomichaeltech/signalkiln@v1";
 
 export interface Quote {
   readonly text: string;
