@@ -1,3 +1,5 @@
+import type { CheckStatus } from "@signalkiln/core";
+import type { EvidenceCard } from "@signalkiln/core/card";
 import { decideIntegrityStatus } from "@signalkiln/core/integrity";
 import {
   type IntegrityArtifact,
@@ -68,6 +70,8 @@ export interface ResolveIntegrityReportInput {
 
 export interface IntegrityCardRow {
   readonly status: "Verified" | "Failed" | "Unverified";
+  readonly checkStatus: CheckStatus;
+  readonly evidence: string;
   readonly row: string;
   readonly weakened: boolean;
 }
@@ -119,8 +123,34 @@ export function formatIntegrityCardRow(integrity: IntegrityCardInput): Integrity
         : "Unverified";
   return {
     status,
+    checkStatus: decision.status,
+    evidence: rowDetail,
     row: `| Integrity | ${status} | ${rowDetail} | none | cost not reported |`,
     weakened: decision.label === "weakened-tests",
+  };
+}
+
+export function buildIntegrityEvidenceCard(
+  prNumber: number,
+  integrity: IntegrityCardInput,
+): EvidenceCard {
+  const row = formatIntegrityCardRow(integrity);
+  return {
+    item: { number: prNumber, kind: "pr" },
+    checks: [
+      {
+        id: "integrity",
+        title: "Integrity",
+        status: row.checkStatus,
+        statusDetail: null,
+        evidence: [{ text: row.evidence, quote: null, link: null }],
+        servedModel: null,
+        costUsd: null,
+      },
+    ],
+    summary: row.evidence,
+    labels: row.weakened ? ["weakened-tests"] : [],
+    askBack: null,
   };
 }
 

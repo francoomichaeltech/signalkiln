@@ -160,7 +160,7 @@ function renderCheckRow(check: EvidenceCardCheck, options: CardMarkdownOptions):
  * neutralized. Pure.
  */
 export function renderCardMarkdown(card: EvidenceCard, options: CardMarkdownOptions): string {
-  const itemKind = card.item.kind === "pr" ? "pull request" : "issue";
+  const itemKind = card.item.kind === "pr" ? "PR" : "issue";
   const lines: string[] = [
     EVIDENCE_CARD_MARKER,
     "",

@@ -4,12 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import type { Claim } from "@signalkiln/core/claims";
+import { compactReport } from "@signalkiln/core/claims";
 import type { LlmClient } from "@signalkiln/llm";
 import { describe, expect, it, vi } from "vitest";
 import type { GitHubIssueClient } from "./github/card.ts";
 import {
   createModelBudget,
+  createReproScriptRequest,
   isPythonProject,
+  REPRO_SCRIPT_MAX_TOKENS,
   resolveTrustedReportedTag,
   run,
   setReproPlannedOutput,
@@ -48,6 +51,21 @@ describe("trusted run", () => {
     const falseValues = new Map<string, string>();
     setReproPlannedOutput((name, value) => falseValues.set(name, value), false);
     expect(falseValues.get("repro-planned")).toBe("false");
+  });
+  it("uses the larger script budget and compacted claim report", () => {
+    const body = [
+      "A report with a long diagnostic block.",
+      "```text",
+      ...Array.from({ length: 300 }, (_, index) => `detail line ${index}`),
+      "```",
+    ].join("\n");
+    const compactedReport = compactReport(body, "Reproduction request");
+    const request = createReproScriptRequest(compactedReport);
+
+    expect(REPRO_SCRIPT_MAX_TOKENS).toBeGreaterThan(2000);
+    expect(request.maxTokens).toBe(REPRO_SCRIPT_MAX_TOKENS);
+    expect(request.user).toContain(compactedReport);
+    expect(request.user).not.toContain(body);
   });
   it("recognizes Python projects from their project markers", async () => {
     const directory = await mkdtemp(join(tmpdir(), "signalkiln-python-project-"));

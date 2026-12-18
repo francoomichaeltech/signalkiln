@@ -1,5 +1,7 @@
+import { renderCardMarkdown } from "@signalkiln/core/cardMarkdown";
 import { describe, expect, it, vi } from "vitest";
 import {
+  buildIntegrityEvidenceCard,
   formatIntegrityCardRow,
   type IntegrityReportClient,
   type IntegrityWorkflowRun,
@@ -78,8 +80,40 @@ describe("integrity-report mode", () => {
       reason: null,
     });
     expect(formatted.status).toBe("Verified");
+    expect(formatted.checkStatus).toBe("verified");
     expect(formatted.row).toContain("3 of 4 selected tests fail before, 4 of 4 pass after");
     expect(formatted.weakened).toBe(false);
+  });
+
+  it("renders a complete PR Evidence Card in the standard format", () => {
+    const markdown = renderCardMarkdown(
+      buildIntegrityEvidenceCard(5, {
+        findings: [],
+        selectedTests: 4,
+        baseFailed: 3,
+        basePassed: 1,
+        headPassed: 4,
+        headFailed: 0,
+        baseExitCode: 1,
+        headExitCode: 0,
+        reason: null,
+      }),
+      { repoUrl: "https://github.com/owner/repo", ref: run.head_sha },
+    );
+    expect(markdown).toBe(`<!-- signalkiln:evidence-card v1 -->
+
+### Evidence card for PR #5
+
+| Check | Status | Evidence | Model | Cost |
+| ----- | ------ | -------- | ----- | ---- |
+| Integrity | Verified | 3 of 4 selected tests fail before, 4 of 4 pass after | none | cost not reported |
+
+**Summary:** 3 of 4 selected tests fail before, 4 of 4 pass after
+
+**Labels:** none
+
+SignalKiln reports evidence only. It never closes, approves or merges anything.
+`);
   });
 
   it("shows an audit finding as Failed even when the test phases cannot run", () => {

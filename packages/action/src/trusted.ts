@@ -61,7 +61,7 @@ import {
 } from "./fixSearch.ts";
 import { type GitHubIssueClient, replaceCardRow, syncLabels, upsertCard } from "./github/card.ts";
 import {
-  formatIntegrityCardRow,
+  buildIntegrityEvidenceCard,
   type IntegrityReportClient,
   type IntegrityWorkflowRun,
   resolveIntegrityReport,
@@ -123,6 +123,7 @@ interface IssueListClient {
 const CLAIMS_MAX_TOKENS = 2000;
 const FIX_MAX_TOKENS = 1000;
 const DUPLICATE_MAX_TOKENS = 4000;
+export const REPRO_SCRIPT_MAX_TOKENS = 4000;
 const DUPLICATE_CANDIDATES = 10;
 const MAX_MODEL_CALLS = 4;
 
@@ -192,6 +193,17 @@ function extractionSummary(extraction: {
   readonly usage?: { readonly costUsd: number | null } | undefined;
 }): { readonly servedModel: string | null; readonly costUsd: number | null } {
   return { servedModel: extraction.model ?? null, costUsd: extraction.usage?.costUsd ?? null };
+}
+
+export function createReproScriptRequest(compactedReport: string) {
+  return {
+    system: REPRO_SYSTEM_PROMPT,
+    user: asUntrustedData("bug report", compactedReport),
+    schemaName: "reproduction-script",
+    jsonSchema: reproJsonSchema,
+    zodSchema: reproOutputSchema,
+    maxTokens: REPRO_SCRIPT_MAX_TOKENS,
+  };
 }
 
 async function runClaimsCheck(
@@ -798,14 +810,7 @@ export async function run(input: TrustedRunInput): Promise<TrustedRunResult> {
           costUsd: null,
         };
       } else {
-        const extraction = await llmClient.completeJson({
-          system: REPRO_SYSTEM_PROMPT,
-          user: asUntrustedData("bug report", report),
-          schemaName: "reproduction-script",
-          jsonSchema: reproJsonSchema,
-          zodSchema: reproOutputSchema,
-          maxTokens: 2000,
-        });
+        const extraction = await llmClient.completeJson(createReproScriptRequest(compactedReport));
         if (!extraction.ok) {
           reproductionInput = {
             ran: false,
@@ -1052,16 +1057,18 @@ async function dispatchSecretlessMode(
     return;
   }
   const { owner, repo, integrity } = resolution;
-  const row = formatIntegrityCardRow(integrity);
+  const card = buildIntegrityEvidenceCard(resolution.pullRequestNumber, integrity);
+  const markdown = renderCardMarkdown(card, {
+    repoUrl: `https://github.com/${owner}/${repo}`,
+    ref: integrity.headSha,
+  });
   try {
-    await replaceCardRow(octokit.rest as unknown as GitHubIssueClient, {
+    await upsertCard(octokit.rest as unknown as GitHubIssueClient, {
       owner,
       repo,
       issueNumber: resolution.pullRequestNumber,
-      markdown: `<!-- signalkiln:evidence-card v1 -->\n### Integrity\n\n${row.row}\n`,
+      markdown,
       botLogin: "github-actions[bot]",
-      rowTitle: "Integrity",
-      row: row.row,
     });
   } catch (error) {
     throw new Error(`integrity-report: updating the PR Evidence Card failed: ${messageOf(error)}`);
@@ -1071,7 +1078,7 @@ async function dispatchSecretlessMode(
       owner,
       repo,
       issueNumber: resolution.pullRequestNumber,
-      labels: row.weakened ? ["weakened-tests"] : [],
+      labels: card.labels,
     });
   } catch (error) {
     throw new Error(`integrity-report: synchronizing PR labels failed: ${messageOf(error)}`);

@@ -65921,7 +65921,9 @@ var init_repro2 = __esm({
 // packages/action/src/trusted.ts
 var trusted_exports = {};
 __export(trusted_exports, {
+  REPRO_SCRIPT_MAX_TOKENS: () => REPRO_SCRIPT_MAX_TOKENS,
   createModelBudget: () => createModelBudget,
+  createReproScriptRequest: () => createReproScriptRequest,
   isPythonProject: () => isPythonProject,
   main: () => main,
   resolveTrustedReportedTag: () => resolveTrustedReportedTag,
@@ -66328,7 +66330,7 @@ function renderCheckRow(check2, options) {
   return `| ${neutralizeText(check2.title)} | ${status} | ${evidence} | ${model} | ${renderCost(check2.costUsd)} |`;
 }
 function renderCardMarkdown(card, options) {
-  const itemKind = card.item.kind === "pr" ? "pull request" : "issue";
+  const itemKind = card.item.kind === "pr" ? "PR" : "issue";
   const lines = [
     EVIDENCE_CARD_MARKER,
     "",
@@ -68037,8 +68039,30 @@ function formatIntegrityCardRow(integrity) {
   const status = decision.status === "verified" ? "Verified" : decision.status === "failed" ? "Failed" : "Unverified";
   return {
     status,
+    checkStatus: decision.status,
+    evidence: rowDetail,
     row: `| Integrity | ${status} | ${rowDetail} | none | cost not reported |`,
     weakened: decision.label === "weakened-tests"
+  };
+}
+function buildIntegrityEvidenceCard(prNumber, integrity) {
+  const row = formatIntegrityCardRow(integrity);
+  return {
+    item: { number: prNumber, kind: "pr" },
+    checks: [
+      {
+        id: "integrity",
+        title: "Integrity",
+        status: row.checkStatus,
+        statusDetail: null,
+        evidence: [{ text: row.evidence, quote: null, link: null }],
+        servedModel: null,
+        costUsd: null
+      }
+    ],
+    summary: row.evidence,
+    labels: row.weakened ? ["weakened-tests"] : [],
+    askBack: null
   };
 }
 function repositoryParts(fullName) {
@@ -68496,6 +68520,7 @@ function createRepoSearch(options) {
 var CLAIMS_MAX_TOKENS = 2e3;
 var FIX_MAX_TOKENS = 1e3;
 var DUPLICATE_MAX_TOKENS = 4e3;
+var REPRO_SCRIPT_MAX_TOKENS = 4e3;
 var DUPLICATE_CANDIDATES = 10;
 var MAX_MODEL_CALLS = 4;
 function createModelBudget(maxCalls = MAX_MODEL_CALLS) {
@@ -68548,6 +68573,16 @@ function isBot(issue2) {
 }
 function extractionSummary(extraction) {
   return { servedModel: extraction.model ?? null, costUsd: extraction.usage?.costUsd ?? null };
+}
+function createReproScriptRequest(compactedReport) {
+  return {
+    system: REPRO_SYSTEM_PROMPT,
+    user: asUntrustedData("bug report", compactedReport),
+    schemaName: "reproduction-script",
+    jsonSchema: reproJsonSchema,
+    zodSchema: reproOutputSchema,
+    maxTokens: REPRO_SCRIPT_MAX_TOKENS
+  };
 }
 async function runClaimsCheck(client, compactedReport, fullReport, repoDir, budget) {
   if (!budget.take()) {
@@ -69082,14 +69117,7 @@ ${input2.body ?? ""}`;
           costUsd: null
         };
       } else {
-        const extraction = await llmClient.completeJson({
-          system: REPRO_SYSTEM_PROMPT,
-          user: asUntrustedData("bug report", report),
-          schemaName: "reproduction-script",
-          jsonSchema: reproJsonSchema,
-          zodSchema: reproOutputSchema,
-          maxTokens: 2e3
-        });
+        const extraction = await llmClient.completeJson(createReproScriptRequest(compactedReport));
         if (!extraction.ok) {
           reproductionInput = {
             ran: false,
@@ -69309,20 +69337,18 @@ async function dispatchSecretlessMode(mode, githubToken) {
     return;
   }
   const { owner, repo, integrity } = resolution;
-  const row = formatIntegrityCardRow(integrity);
+  const card = buildIntegrityEvidenceCard(resolution.pullRequestNumber, integrity);
+  const markdown = renderCardMarkdown(card, {
+    repoUrl: `https://github.com/${owner}/${repo}`,
+    ref: integrity.headSha
+  });
   try {
-    await replaceCardRow(octokit.rest, {
+    await upsertCard(octokit.rest, {
       owner,
       repo,
       issueNumber: resolution.pullRequestNumber,
-      markdown: `<!-- signalkiln:evidence-card v1 -->
-### Integrity
-
-${row.row}
-`,
-      botLogin: "github-actions[bot]",
-      rowTitle: "Integrity",
-      row: row.row
+      markdown,
+      botLogin: "github-actions[bot]"
     });
   } catch (error62) {
     throw new Error(`integrity-report: updating the PR Evidence Card failed: ${messageOf5(error62)}`);
@@ -69332,7 +69358,7 @@ ${row.row}
       owner,
       repo,
       issueNumber: resolution.pullRequestNumber,
-      labels: row.weakened ? ["weakened-tests"] : []
+      labels: card.labels
     });
   } catch (error62) {
     throw new Error(`integrity-report: synchronizing PR labels failed: ${messageOf5(error62)}`);
@@ -69469,7 +69495,9 @@ if (typeof require !== "undefined" && require.main === module) {
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
+  REPRO_SCRIPT_MAX_TOKENS,
   createModelBudget,
+  createReproScriptRequest,
   isPythonProject,
   main,
   resolveTrustedReportedTag,
