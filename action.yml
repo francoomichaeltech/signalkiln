@@ -1,6 +1,9 @@
 name: SignalKiln
-description: Posts an Evidence Card to issues and keeps it up to date.
+description: Checks the claims in every new issue and pull request against your repository and posts one Evidence Card.
 author: SignalKiln
+branding:
+  icon: check-square
+  color: gray-dark
 
 inputs:
   mode:
