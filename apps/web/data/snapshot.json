@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-18T21:32:04.390Z",
+  "generatedAt": "2026-12-18T21:37:32.396Z",
   "repository": "francoomichaeltech/signalkiln-demo",
   "records": [
     {
@@ -175,9 +175,9 @@
       "repository": "francoomichaeltech/signalkiln-demo",
       "number": 5,
       "kind": "pull_request",
-      "title": null,
+      "title": "Warn before formatting the filesystem root (replay of psf/black No. 5637)",
       "url": "https://github.com/francoomichaeltech/signalkiln-demo/pull/5",
-      "updatedAt": "2026-12-18T21:30:52.812Z",
+      "updatedAt": "2026-12-18T21:36:20.559Z",
       "checks": [
         {
           "id": "integrity",
@@ -203,9 +203,9 @@
       "repository": "francoomichaeltech/signalkiln-demo",
       "number": 6,
       "kind": "pull_request",
-      "title": null,
+      "title": "Demo: real fix plus a deliberately skipped existing test",
       "url": "https://github.com/francoomichaeltech/signalkiln-demo/pull/6",
-      "updatedAt": "2026-12-18T21:30:41.793Z",
+      "updatedAt": "2026-12-18T21:36:09.087Z",
       "checks": [
         {
           "id": "integrity",
@@ -346,9 +346,9 @@
       "repository": "francoomichaeltech/signalkiln-demo",
       "number": 8,
       "kind": "pull_request",
-      "title": null,
+      "title": "Demo from a fork: real fix plus a deliberately skipped existing test",
       "url": "https://github.com/francoomichaeltech/signalkiln-demo/pull/8",
-      "updatedAt": "2026-12-18T21:30:44.014Z",
+      "updatedAt": "2026-12-18T21:36:36.287Z",
       "checks": [
         {
           "id": "integrity",
