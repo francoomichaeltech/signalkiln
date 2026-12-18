@@ -70,6 +70,7 @@ import {
 } from "./github/card.ts";
 import {
   buildIntegrityEvidenceCard,
+  type IntegrityCardInput,
   type IntegrityReportClient,
   type IntegrityWorkflowRun,
   resolveIntegrityReport,
@@ -1025,6 +1026,34 @@ export function reproFinalRecord(input: ReproFinalRecordInput): EvidenceCardReco
   };
 }
 
+export interface IntegrityCardRecordInput {
+  readonly owner: string;
+  readonly repo: string;
+  readonly pullRequestNumber: number;
+  readonly pullRequestTitle: string | null;
+  readonly pullRequestUrl: string | null;
+  readonly integrity: IntegrityCardInput;
+  readonly updatedAt: string;
+}
+
+/**
+ * Builds the card record for a PR integrity card from the pulls.get response
+ * fields: the PR title and its html_url, falling back to the constructed PR
+ * URL when the response carried none. Pure.
+ */
+export function integrityCardRecord(input: IntegrityCardRecordInput): EvidenceCardRecord {
+  const card = buildIntegrityEvidenceCard(input.pullRequestNumber, input.integrity);
+  return buildEvidenceCardRecord({
+    card,
+    repository: `${input.owner}/${input.repo}`,
+    title: input.pullRequestTitle,
+    url:
+      input.pullRequestUrl ??
+      `https://github.com/${input.owner}/${input.repo}/pull/${input.pullRequestNumber}`,
+    updatedAt: input.updatedAt,
+  });
+}
+
 async function dispatchSecretlessMode(
   mode: "reproduce" | "integrity" | "integrity-report",
   githubToken: string,
@@ -1154,11 +1183,13 @@ async function dispatchSecretlessMode(
   const { owner, repo, integrity } = resolution;
   const card = buildIntegrityEvidenceCard(resolution.pullRequestNumber, integrity);
   const repoUrl = `https://github.com/${owner}/${repo}`;
-  const cardRecord = buildEvidenceCardRecord({
-    card,
-    repository: `${owner}/${repo}`,
-    title: null,
-    url: `${repoUrl}/pull/${resolution.pullRequestNumber}`,
+  const cardRecord = integrityCardRecord({
+    owner,
+    repo,
+    pullRequestNumber: resolution.pullRequestNumber,
+    pullRequestTitle: resolution.pullRequestTitle,
+    pullRequestUrl: resolution.pullRequestUrl,
+    integrity,
     updatedAt: new Date().toISOString(),
   });
   const markdown = renderCardComment(card, { repoUrl, ref: integrity.headSha }, cardRecord);

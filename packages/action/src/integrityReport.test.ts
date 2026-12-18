@@ -7,6 +7,7 @@ import {
   type IntegrityWorkflowRun,
   resolveIntegrityReport,
 } from "./integrityReport.ts";
+import { integrityCardRecord } from "./trusted.ts";
 
 const run: IntegrityWorkflowRun = {
   id: 501,
@@ -177,6 +178,67 @@ SignalKiln reports evidence only. It never closes, approves or merges anything.
       repo: "source-repo",
       pull_number: 5,
     });
+  });
+
+  it("carries the PR title and URL from the pulls.get response into the card record", async () => {
+    const getPull = vi.fn(async () => ({
+      data: {
+        number: 5,
+        state: "open" as const,
+        title: "Fix crash on formatted expressions",
+        html_url: "https://github.com/owner/source-repo/pull/5",
+        head: { sha: run.head_sha },
+      },
+    }));
+    const resolution = await resolveIntegrityReport({
+      workflowRun: run,
+      client: makeClient({ getPull }),
+      extractJson,
+    });
+    expect(resolution.kind).toBe("ready");
+    if (resolution.kind !== "ready") {
+      expect.unreachable("expected a ready resolution");
+    }
+
+    const record = integrityCardRecord({
+      owner: resolution.owner,
+      repo: resolution.repo,
+      pullRequestNumber: resolution.pullRequestNumber,
+      pullRequestTitle: resolution.pullRequestTitle,
+      pullRequestUrl: resolution.pullRequestUrl,
+      integrity: resolution.integrity,
+      updatedAt: "2026-12-18T12:00:00Z",
+    });
+
+    expect(record.kind).toBe("pull_request");
+    expect(record.title).toBe("Fix crash on formatted expressions");
+    expect(record.url).toBe("https://github.com/owner/source-repo/pull/5");
+    expect(record.checks.map((check) => check.id)).toEqual(["integrity"]);
+  });
+
+  it("falls back to the constructed PR URL when pulls.get carries no html_url", () => {
+    const record = integrityCardRecord({
+      owner: "owner",
+      repo: "source-repo",
+      pullRequestNumber: 5,
+      pullRequestTitle: null,
+      pullRequestUrl: null,
+      integrity: {
+        findings: [],
+        selectedTests: 4,
+        baseFailed: 3,
+        basePassed: 1,
+        headPassed: 4,
+        headFailed: 0,
+        baseExitCode: 1,
+        headExitCode: 0,
+        reason: null,
+      },
+      updatedAt: "2026-12-18T12:00:00Z",
+    });
+
+    expect(record.title).toBeNull();
+    expect(record.url).toBe("https://github.com/owner/source-repo/pull/5");
   });
 
   it.each([

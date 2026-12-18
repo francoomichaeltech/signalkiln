@@ -47,6 +47,9 @@ export interface IntegrityReportClient {
       readonly data: {
         readonly number: number;
         readonly state: "open" | "closed";
+        /** Present in the GitHub REST response; optional so test fakes stay small. */
+        readonly title?: string | null | undefined;
+        readonly html_url?: string | null | undefined;
         readonly head: { readonly sha: string };
       };
     }>;
@@ -61,6 +64,10 @@ export type IntegrityReportResolution =
       readonly repo: string;
       readonly integrity: IntegrityArtifact;
       readonly pullRequestNumber: number;
+      /** The PR title from the pulls.get response, null when it carried none. */
+      readonly pullRequestTitle: string | null;
+      /** The PR html_url from the pulls.get response, null when it carried none. */
+      readonly pullRequestUrl: string | null;
     };
 
 export interface ResolveIntegrityReportInput {
@@ -254,5 +261,7 @@ export async function resolveIntegrityReport(
     repo,
     integrity,
     pullRequestNumber: pullRequest.data.number,
+    pullRequestTitle: pullRequest.data.title ?? null,
+    pullRequestUrl: pullRequest.data.html_url ?? null,
   };
 }

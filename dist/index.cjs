@@ -66071,6 +66071,7 @@ var trusted_exports = {};
 __export(trusted_exports, {
   createModelBudget: () => createModelBudget,
   formatFinalizeReproRow: () => formatFinalizeReproRow,
+  integrityCardRecord: () => integrityCardRecord,
   isPythonProject: () => isPythonProject,
   main: () => main,
   reportedInputNoteOf: () => reportedInputNoteOf,
@@ -68816,7 +68817,9 @@ async function resolveIntegrityReport(input2) {
     owner,
     repo,
     integrity,
-    pullRequestNumber: pullRequest.data.number
+    pullRequestNumber: pullRequest.data.number,
+    pullRequestTitle: pullRequest.data.title ?? null,
+    pullRequestUrl: pullRequest.data.html_url ?? null
   };
 }
 
@@ -70009,6 +70012,16 @@ function reproFinalRecord(input2) {
     truncated: false
   };
 }
+function integrityCardRecord(input2) {
+  const card = buildIntegrityEvidenceCard(input2.pullRequestNumber, input2.integrity);
+  return buildEvidenceCardRecord({
+    card,
+    repository: `${input2.owner}/${input2.repo}`,
+    title: input2.pullRequestTitle,
+    url: input2.pullRequestUrl ?? `https://github.com/${input2.owner}/${input2.repo}/pull/${input2.pullRequestNumber}`,
+    updatedAt: input2.updatedAt
+  });
+}
 async function dispatchSecretlessMode(mode, githubToken) {
   if (mode === "reproduce") {
     const runnerTemp = process.env.RUNNER_TEMP;
@@ -70122,11 +70135,13 @@ async function dispatchSecretlessMode(mode, githubToken) {
   const { owner, repo, integrity } = resolution;
   const card = buildIntegrityEvidenceCard(resolution.pullRequestNumber, integrity);
   const repoUrl = `https://github.com/${owner}/${repo}`;
-  const cardRecord = buildEvidenceCardRecord({
-    card,
-    repository: `${owner}/${repo}`,
-    title: null,
-    url: `${repoUrl}/pull/${resolution.pullRequestNumber}`,
+  const cardRecord = integrityCardRecord({
+    owner,
+    repo,
+    pullRequestNumber: resolution.pullRequestNumber,
+    pullRequestTitle: resolution.pullRequestTitle,
+    pullRequestUrl: resolution.pullRequestUrl,
+    integrity,
     updatedAt: (/* @__PURE__ */ new Date()).toISOString()
   });
   const markdown = renderCardComment(card, { repoUrl, ref: integrity.headSha }, cardRecord);
@@ -70304,6 +70319,7 @@ if (typeof require !== "undefined" && require.main === module) {
 0 && (module.exports = {
   createModelBudget,
   formatFinalizeReproRow,
+  integrityCardRecord,
   isPythonProject,
   main,
   reportedInputNoteOf,
