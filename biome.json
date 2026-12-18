@@ -2,7 +2,15 @@
   "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!eval/results", "!dist", "!apps/web/data"]
+    "includes": [
+      "**",
+      "!eval/results",
+      "!dist",
+      "!apps/web/data",
+      "!apps/web/.next",
+      "!apps/web/out",
+      "!apps/web/design"
+    ]
   },
   "formatter": {
     "enabled": true,

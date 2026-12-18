@@ -1,0 +1,477 @@
+/*
+ * Design tokens and the small set of global primitives shared by every route.
+ * All colours, type sizes and spacing steps live here; component styling lives
+ * in CSS modules. The frame is one continuous column: header, sections and
+ * footer sit inside it and the vertical guide lines run unbroken.
+ */
+
+:root {
+  /* Type sizes: body 17, lede 20, navigation and buttons 15, nothing under 14. */
+  --fs-14: 14px;
+  --fs-15: 15px;
+  --fs-17: 17px;
+  --fs-20: 20px;
+  --fs-22: 22px;
+  --fs-40: 40px;
+  --fs-44: 44px;
+  --fs-56: 56px;
+  --fs-72: 72px;
+
+  /* Spacing on the 4px scale. */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 40px;
+  --sp-8: 48px;
+  --sp-9: 64px;
+  --sp-10: 80px;
+  --sp-11: 96px;
+  --sp-12: 128px;
+
+  /* Radii: 6 controls, 10 panels, 12 product shot. */
+  --r-control: 6px;
+  --r-panel: 10px;
+  --r-shot: 12px;
+
+  /* Header height, for sticky offsets and scroll margins. */
+  --header-height: 72px;
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Light theme. */
+  --canvas: #fafafa;
+  --surface: #ffffff;
+  --raised: #f2f2f2;
+  --border: #e5e5e5;
+  --guide: #ebebeb;
+  --text: #171717;
+  --secondary: #3d3d3d;
+  --muted: #6b6b6b;
+  --link: #0068d6;
+  --focus: #0068d6;
+  --verified: #1f8f55;
+  --unverified: #a66a00;
+  --failed: #cc3a30;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --canvas: #0a0a0a;
+    --surface: #111111;
+    --raised: #1a1a1a;
+    --border: #2e2e2e;
+    --guide: #1f1f1f;
+    --text: #ededed;
+    --secondary: #b5b5b5;
+    --muted: #8f8f8f;
+    --link: #52a8ff;
+    --focus: #52a8ff;
+    --verified: #45c27f;
+    --unverified: #e0aa48;
+    --failed: #ef6f66;
+  }
+}
+
+:root[data-theme="light"] {
+  --canvas: #fafafa;
+  --surface: #ffffff;
+  --raised: #f2f2f2;
+  --border: #e5e5e5;
+  --guide: #ebebeb;
+  --text: #171717;
+  --secondary: #3d3d3d;
+  --muted: #6b6b6b;
+  --link: #0068d6;
+  --focus: #0068d6;
+  --verified: #1f8f55;
+  --unverified: #a66a00;
+  --failed: #cc3a30;
+}
+
+:root[data-theme="dark"] {
+  --canvas: #0a0a0a;
+  --surface: #111111;
+  --raised: #1a1a1a;
+  --border: #2e2e2e;
+  --guide: #1f1f1f;
+  --text: #ededed;
+  --secondary: #b5b5b5;
+  --muted: #8f8f8f;
+  --link: #52a8ff;
+  --focus: #52a8ff;
+  --verified: #45c27f;
+  --unverified: #e0aa48;
+  --failed: #ef6f66;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  font-family: var(--font-sans);
+}
+
+body,
+button,
+input,
+select,
+textarea {
+  font-family: var(--font-sans);
+}
+
+code,
+pre,
+kbd {
+  font-family: var(--font-mono);
+}
+
+html,
+body {
+  margin: 0;
+}
+
+body {
+  background: var(--canvas);
+  color: var(--text);
+  font-size: var(--fs-17);
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font: inherit;
+  font-size: var(--fs-15);
+  font-weight: 500;
+  color: inherit;
+  cursor: pointer;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+h2 {
+  font-size: var(--fs-44);
+  letter-spacing: -0.03em;
+}
+
+h3 {
+  font-size: var(--fs-22);
+  letter-spacing: -0.015em;
+}
+
+p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+code,
+.mono {
+  font-family: var(--font-mono);
+}
+
+/* Focus is a double ring: a 2px canvas gap, then a 2px link-coloured ring. */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--r-control);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must override component transitions. */
+    transition: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must override smooth scrolling. */
+    scroll-behavior: auto !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must override component animations. */
+    animation: none !important;
+  }
+}
+
+/* Visually hidden, still readable by screen readers. */
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* Shared primitives */
+
+.skipLink {
+  position: fixed;
+  left: var(--sp-4);
+  top: -64px;
+  z-index: 50;
+  padding: var(--sp-2) var(--sp-4);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text);
+  font-size: var(--fs-15);
+}
+
+.skipLink:focus {
+  top: var(--sp-4);
+}
+
+/* One continuous frame: 1280px on wide screens, guides unbroken. */
+.frame {
+  max-width: 1280px;
+  margin: 0 auto;
+  position: relative;
+  border-left: 1px solid var(--guide);
+  border-right: 1px solid var(--guide);
+  background: var(--canvas);
+}
+
+.band {
+  position: relative;
+  border-top: 1px solid var(--guide);
+}
+
+.cross {
+  position: absolute;
+  top: -6px;
+  width: 11px;
+  height: 11px;
+  pointer-events: none;
+}
+
+.cross::before,
+.cross::after {
+  content: "";
+  position: absolute;
+  background: var(--muted);
+}
+
+.cross::before {
+  left: 5px;
+  top: 0;
+  width: 1px;
+  height: 11px;
+}
+
+.cross::after {
+  top: 5px;
+  left: 0;
+  width: 11px;
+  height: 1px;
+}
+
+.crossLeft {
+  left: -6px;
+}
+
+.crossRight {
+  right: -6px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--sp-6);
+}
+
+.span12 {
+  grid-column: span 12;
+}
+.span7 {
+  grid-column: span 7;
+}
+.span6 {
+  grid-column: span 6;
+}
+.span5 {
+  grid-column: span 5;
+}
+.span4 {
+  grid-column: span 4;
+}
+.span3 {
+  grid-column: span 3;
+}
+
+.section {
+  padding: var(--sp-11) var(--sp-7);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  height: 40px;
+  padding: 0 var(--sp-4);
+  border: 0;
+  border-radius: var(--r-control);
+  font-weight: 500;
+  font-size: var(--fs-15);
+  white-space: nowrap;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.btnSmall {
+  height: 32px;
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-15);
+}
+
+.btnPrimary {
+  background: var(--text);
+  color: var(--canvas);
+}
+
+.btnPrimary:hover {
+  opacity: 0.88;
+}
+
+.btnSecondary {
+  background: transparent;
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.btnSecondary:hover {
+  background: var(--raised);
+}
+
+.link {
+  color: var(--link);
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.chip {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: var(--fs-14);
+  padding: 0 var(--sp-2);
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--secondary);
+  margin: 0 var(--sp-1) var(--sp-1) 0;
+}
+
+.sub {
+  color: var(--muted);
+  font-size: var(--fs-14);
+}
+
+/* Tables shared by the demo, results and docs routes. */
+
+.tableWrap {
+  border-radius: var(--r-panel);
+  box-shadow: inset 0 0 0 1px var(--border);
+  overflow-x: auto;
+  background: var(--surface);
+}
+
+.tableWrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-15);
+}
+
+.tableWrap th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--muted);
+  font-size: var(--fs-14);
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.tableWrap td {
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+  color: var(--secondary);
+}
+
+.tableWrap tr:last-child td {
+  border-bottom: 0;
+}
+
+.num {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: var(--fs-14);
+}
+
+/* Anchor targets clear the sticky header. */
+[id] {
+  scroll-margin-top: calc(var(--header-height) + var(--sp-4));
+}
+
+/* Tablets: full width minus 24px each side. Phones: edge to edge. */
+@media (max-width: 1100px) {
+  .frame {
+    max-width: none;
+    margin-left: var(--sp-5);
+    margin-right: var(--sp-5);
+  }
+  .section {
+    padding: var(--sp-9) var(--sp-5);
+  }
+  .span7,
+  .span6,
+  .span5 {
+    grid-column: span 12;
+  }
+  .span4 {
+    grid-column: span 6;
+  }
+  .span3 {
+    grid-column: span 6;
+  }
+}
+
+@media (max-width: 560px) {
+  .frame {
+    margin-left: 0;
+    margin-right: 0;
+  }
+  .section {
+    padding: var(--sp-8) var(--sp-5);
+  }
+  .span4 {
+    grid-column: span 12;
+  }
+  .span3 {
+    grid-column: span 12;
+  }
+}

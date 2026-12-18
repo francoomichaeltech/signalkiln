@@ -1,0 +1,75 @@
+.head {
+  padding: var(--sp-9) var(--sp-7) var(--sp-7);
+}
+
+.title {
+  font-size: var(--fs-44);
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.lede {
+  color: var(--secondary);
+  font-size: var(--fs-20);
+  margin-top: var(--sp-4);
+  max-width: 680px;
+}
+
+.blockHeading {
+  max-width: 720px;
+  margin-bottom: var(--sp-4);
+}
+
+.blockTitle {
+  font-size: var(--fs-22);
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+}
+
+.blockLede {
+  color: var(--secondary);
+  font-size: var(--fs-17);
+  margin-top: var(--sp-3);
+}
+
+.tableNote {
+  margin-top: var(--sp-3);
+}
+
+.limits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.limits li {
+  display: flex;
+  gap: var(--sp-3);
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--guide);
+  color: var(--secondary);
+  font-size: var(--fs-15);
+}
+
+.limitMark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 8px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--unverified);
+}
+
+@media (max-width: 960px) {
+  .head {
+    padding-left: var(--sp-5);
+    padding-right: var(--sp-5);
+  }
+}
+
+@media (max-width: 560px) {
+  .head {
+    padding-left: var(--sp-4);
+    padding-right: var(--sp-4);
+  }
+}

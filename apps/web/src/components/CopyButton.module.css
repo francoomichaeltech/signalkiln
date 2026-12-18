@@ -1,0 +1,17 @@
+.copy {
+  height: 32px;
+  padding: 0 var(--sp-3);
+  border: 0;
+  border-radius: var(--r-control);
+  background: var(--raised);
+  color: var(--secondary);
+  font-size: var(--fs-15);
+  font-weight: 500;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease;
+}
+
+.copy:hover {
+  color: var(--text);
+}

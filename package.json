@@ -9,14 +9,17 @@
     "node": ">=22"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json && pnpm --filter \"./packages/*\" typecheck",
+    "typecheck": "tsc --noEmit -p tsconfig.json && pnpm --filter \"./packages/*\" typecheck && pnpm --filter signalkiln-web typecheck",
     "lint": "biome check .",
     "test": "vitest run",
     "format": "biome format --write .",
     "integrity-smoke": "pnpm --filter @signalkiln/action integrity-smoke --",
     "repro-smoke": "pnpm --filter @signalkiln/action repro-smoke --",
     "data:sync": "pnpm --filter @signalkiln/dashboard-data sync --",
-    "build:action": "esbuild packages/action/src/trusted.ts --bundle --platform=node --format=cjs --target=node24 --outfile=dist/index.cjs"
+    "web:dev": "pnpm --filter signalkiln-web dev",
+    "web:build": "pnpm --filter signalkiln-web build",
+    "build:action": "esbuild packages/action/src/trusted.ts --bundle --platform=node --format=cjs --target=node24 --outfile=dist/index.cjs",
+    "web:check": "pnpm --filter signalkiln-web check"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",

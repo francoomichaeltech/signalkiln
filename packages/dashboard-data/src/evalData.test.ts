@@ -30,6 +30,13 @@ describe("buildEvalData", () => {
     ]);
     const modelRun = evalData.duplicates.runs[0];
     expect(modelRun?.retrieval).toBe("rrf");
+    expect(modelRun?.repos).toEqual([
+      "prettier/prettier",
+      "psf/black",
+      "pypa/pip",
+      "python-poetry/poetry",
+      "vitejs/vite",
+    ]);
     expect(modelRun?.precision).toBeCloseTo(0.56, 10);
     expect(modelRun?.clusterPrecision).toBeCloseTo(0.72, 10);
     expect(modelRun?.recallAt10).toBeCloseTo(0.5853658536585366, 10);

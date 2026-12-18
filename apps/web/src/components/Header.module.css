@@ -1,0 +1,120 @@
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--canvas);
+  border-bottom: 1px solid transparent;
+  transition: border-color 150ms ease;
+}
+
+.header[data-scrolled="true"] {
+  border-bottom-color: var(--guide);
+}
+
+.inner {
+  height: var(--header-height);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-5);
+  padding: 0 var(--sp-7);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+
+.links {
+  display: flex;
+  gap: var(--sp-2);
+  /* 28px between the lockup and the first navigation link. */
+  margin-left: 28px;
+}
+
+.navLink {
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-control);
+  color: var(--secondary);
+  font-size: var(--fs-15);
+  font-weight: 500;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease;
+}
+
+.navLink:hover {
+  color: var(--text);
+  background: var(--raised);
+}
+
+.navLink[aria-current="page"] {
+  color: var(--text);
+}
+
+.right {
+  margin-left: auto;
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+}
+
+.burger {
+  display: none;
+  margin-left: auto;
+  background: none;
+  border: 0;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  color: var(--text);
+}
+
+.mobileMenu {
+  display: none;
+  border-top: 1px solid var(--guide);
+  padding: var(--sp-3) var(--sp-7) var(--sp-5);
+}
+
+.mobileMenu a {
+  display: block;
+  padding: var(--sp-4) 0;
+  border-bottom: 1px solid var(--guide);
+  color: var(--secondary);
+  font-size: var(--fs-15);
+}
+
+.mobileMenu a[aria-current="page"] {
+  color: var(--text);
+}
+
+@media (max-width: 1100px) {
+  .links,
+  .right {
+    display: none;
+  }
+  .burger {
+    display: grid;
+  }
+  .mobileMenu {
+    display: block;
+  }
+  .inner {
+    padding: 0 var(--sp-5);
+  }
+  .mobileMenu {
+    padding-left: var(--sp-5);
+    padding-right: var(--sp-5);
+  }
+}
+
+@media (max-width: 560px) {
+  .inner,
+  .mobileMenu {
+    padding-left: var(--sp-5);
+    padding-right: var(--sp-5);
+  }
+}

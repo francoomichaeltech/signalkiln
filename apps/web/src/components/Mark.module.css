@@ -1,0 +1,26 @@
+.mark {
+  display: inline-flex;
+  gap: 2px;
+  align-items: flex-end;
+  height: 18px;
+  transform: skew(-12deg);
+}
+
+.bar {
+  display: block;
+  width: 4px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.barShort {
+  height: 9px;
+}
+
+.barTall {
+  height: 18px;
+}
+
+.barMid {
+  height: 13px;
+}

@@ -130,6 +130,8 @@ export interface DupesEvalRun {
   readonly date: string;
   readonly mode: string;
   readonly retrieval: string;
+  /** The repositories the run replayed, as recorded. */
+  readonly repos: ReadonlyArray<string>;
   readonly precision: number | null;
   readonly clusterPrecision: number | null;
   readonly recallAt5: number;
@@ -238,6 +240,7 @@ function dupesRunFromFile(file: string, data: z.output<typeof dupesRunFileSchema
     date: data.date,
     mode: data.mode,
     retrieval: data.retrieval,
+    repos: data.repos.map((repo) => repo.repo),
     precision: pooled.precision,
     clusterPrecision: pooled.clusterPrecision,
     recallAt5: pooled.recallAt5,

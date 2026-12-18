@@ -1,0 +1,24 @@
+.wrap {
+  padding-top: var(--sp-10);
+  padding-bottom: var(--sp-10);
+}
+
+.title {
+  font-size: var(--fs-44);
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  margin-top: var(--sp-3);
+}
+
+.lede {
+  color: var(--secondary);
+  font-size: var(--fs-20);
+  margin-top: var(--sp-4);
+}
+
+.actions {
+  display: flex;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  margin-top: var(--sp-6);
+}

@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SignalKiln: evidence for every issue and pull request</title>
+<meta name="description" content="Verifies claims in GitHub issues and pull requests against the repository and posts one Evidence Card">
+<style>
+:root{--bg:#0a0a0a;--s1:#111111;--s2:#1a1a1a;--b1:#2e2e2e;--b2:#1f1f1f;--t1:#ededed;--t2:#a1a1a1;--t3:#737373;--blue:#52a8ff;--ok:#45c27f;--warn:#e0aa48;--bad:#ef6f66;--sans:"Geist","IBM Plex Sans",-apple-system,"Segoe UI",system-ui,sans-serif;--mono:"Geist Mono","IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--t1);font:15px/1.6 var(--sans);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;cursor:pointer}
+h1,h2,h3,h4{font-weight:600;margin:0;text-wrap:balance}
+p{margin:0;text-wrap:pretty}
+code,.mono{font-family:var(--mono);font-size:.9em}
+:focus-visible{outline:none;box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--blue);border-radius:6px}
+.link{color:var(--blue)}
+.link:hover{text-decoration:underline}
+.frame{max-width:1080px;margin:0 auto;border-left:1px solid var(--b2);border-right:1px solid var(--b2)}
+.band{position:relative;border-top:1px solid var(--b2)}
+.band:before,.band:after{content:"";position:absolute;top:-6px;width:11px;height:11px;background:linear-gradient(var(--t3),var(--t3)) center/1px 100% no-repeat,linear-gradient(var(--t3),var(--t3)) center/100% 1px no-repeat}
+.band:before{left:-6px}.band:after{right:-6px}
+.in{padding:72px 48px}
+.nav{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--b2)}
+.nav-in{max-width:1080px;margin:0 auto;height:64px;display:flex;align-items:center;gap:28px;padding:0 24px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:17px;letter-spacing:-.02em}
+.mark{display:flex;gap:2px;align-items:flex-end;height:18px;transform:skew(-12deg)}
+.mark i{display:block;width:4px;border-radius:1px;background:var(--t1)}
+.mark i:nth-child(1){height:9px}.mark i:nth-child(2){height:18px}.mark i:nth-child(3){height:13px}
+.nav-links{display:flex;gap:4px}
+.nav-links a{padding:6px 10px;border-radius:6px;color:var(--t2);font-size:14px}
+.nav-links a:hover{color:var(--t1);background:var(--s2)}
+.nav-links a[aria-current="page"]{color:var(--t1)}
+.nav-right{margin-left:auto;display:flex;gap:8px;align-items:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 18px;border-radius:6px;border:0;font-weight:500;font-size:14px;white-space:nowrap;transition:background.15s}
+.btn.sm{height:32px;padding:0 12px;font-size:13px}
+.btn.p{background:var(--t1);color:#0a0a0a}
+.btn.p:hover{background:#fff}
+.btn.s{background:transparent;color:var(--t1);box-shadow:0 0 0 1px var(--b1)}
+.btn.s:hover{background:var(--s2)}
+.burger{display:none;margin-left:auto;background:none;border:0;width:40px;height:40px;place-items:center}
+.mnav{display:none;border-top:1px solid var(--b2);padding:12px 24px 20px}
+.mnav a{display:block;padding:12px 0;border-bottom:1px solid var(--b2);color:var(--t2)}
+.mnav.open{display:block}
+.hero{text-align:center;padding:104px 48px 64px}
+.badge{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 12px;border-radius:999px;box-shadow:0 0 0 1px var(--b1);color:var(--t2);font-size:13px}
+.badge:hover{color:var(--t1)}
+.hero h1{font-size:clamp(40px,6.2vw,68px);line-height:1.04;letter-spacing:-.055em;margin:28px auto 20px;max-width:880px}
+.lede{font-size:18px;color:var(--t2);max-width:640px;margin:0 auto}
+.row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:32px}
+.install{display:inline-flex;align-items:center;gap:12px;margin-top:20px;height:40px;padding:0 6px 0 14px;border-radius:6px;box-shadow:0 0 0 1px var(--b1);background:var(--s1);font-family:var(--mono);font-size:13px;color:var(--t2);max-width:100%;overflow:hidden}
+.install span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.copy{height:28px;padding:0 10px;border-radius:4px;border:0;background:var(--s2);color:var(--t2);font-size:12px;font-family:var(--sans)}
+.copy:hover{color:var(--t1)}
+.shot{padding:0 48px 72px}
+.window{border-radius:12px;background:var(--s1);box-shadow:0 0 0 1px var(--b1);overflow:hidden;text-align:left}
+.crumbs{display:flex;gap:8px;align-items:center;padding:12px 18px;border-bottom:1px solid var(--b2);font-size:13px;color:var(--t2);flex-wrap:wrap}
+.crumbs b{color:var(--t1);font-weight:500}
+.issue{padding:22px 24px 26px}
+.issue-title{font-size:22px;letter-spacing:-.02em;margin-bottom:6px}
+.issue-title span{color:var(--t3);font-weight:400}
+.issue-meta{display:flex;gap:10px;align-items:center;color:var(--t3);font-size:13px;margin-bottom:22px;flex-wrap:wrap}
+.open{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;background:#13301f;color:#7fd8a3;font-size:12.5px;font-weight:500}
+.comment{border-radius:8px;box-shadow:0 0 0 1px var(--b1);overflow:hidden}
+.comment-head{display:flex;gap:8px;align-items:center;padding:10px 16px;background:var(--s2);font-size:13px;color:var(--t2);flex-wrap:wrap}
+.comment-head b{color:var(--t1);font-weight:500}
+.botlbl{box-shadow:0 0 0 1px var(--b1);border-radius:999px;padding:0 7px;font-size:11px}
+.comment-body{padding:16px 18px 4px}
+.comment-body h4{font-size:15px;margin-bottom:10px}
+.crow{display:grid;grid-template-columns:120px 112px minmax(0,1fr) 170px;gap:14px;padding:11px 0;border-top:1px solid var(--b2);font-size:13.5px;align-items:start}
+.crow.ev{color:var(--t2)}
+.crow.md{color:var(--t3);font-family:var(--mono);font-size:12px;text-align:right}
+.comment-foot{padding:11px 18px;border-top:1px solid var(--b2);color:var(--t3);font-size:12.5px}
+.st{display:inline-flex;align-items:center;gap:7px;font-weight:500;white-space:nowrap;color:var(--t1)}
+.st:before{content:"";width:8px;height:8px;border-radius:50%;flex:none}
+.st.ok:before{background:var(--ok)}
+.st.bad:before{background:var(--bad);border-radius:2px}
+.st.warn:before{box-shadow:inset 0 0 0 1.5px var(--warn)}
+.strip{display:flex;flex-wrap:wrap;gap:10px 28px;justify-content:center;padding:28px 48px;font-family:var(--mono);font-size:13px;color:var(--t3)}
+.strip b{font-family:var(--sans);font-weight:400;color:var(--t2);width:100%;text-align:center;font-size:13px}
+.sh{max-width:640px}
+.sh.eyebrow{font-size:13px;color:var(--t3);margin-bottom:10px}
+.sh h2{font-size:clamp(28px,3.6vw,40px);line-height:1.1;letter-spacing:-.045em}
+.sh p{color:var(--t2);font-size:16.5px;margin-top:14px}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px;align-items:start}
+.quote{padding:20px 0;border-top:1px solid var(--b2)}
+.quote:first-child{border-top:0;padding-top:0}
+.quote p{font-size:17px;line-height:1.5;letter-spacing:-.01em}
+.quote cite{display:block;font-style:normal;color:var(--t3);font-size:13px;margin-top:8px}
+.cells{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--b2)}
+.cells.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.cell{padding:32px;border-right:1px solid var(--b2);border-bottom:1px solid var(--b2)}
+.cells.cell:nth-child(3n){border-right:0}
+.cells.four.cell:nth-child(3n){border-right:1px solid var(--b2)}
+.cells.four.cell:nth-child(4n){border-right:0}
+.cells.cell:nth-last-child(-n+3){border-bottom:0}
+.cells.four.cell{border-bottom:0}
+.cell svg{color:var(--t2)}
+.cell h3{font-size:16px;margin:16px 0 6px;letter-spacing:-.01em}
+.cell p{color:var(--t2);font-size:14.5px}
+.proof{margin-top:16px;font-family:var(--mono);font-size:12px;color:var(--t3)}
+.stepn{font-family:var(--mono);font-size:12px;color:var(--t3)}
+.tablist{display:inline-flex;gap:4px;padding:4px;border-radius:8px;box-shadow:0 0 0 1px var(--b1);margin-top:28px}
+.tablist button{border:0;background:transparent;color:var(--t2);height:32px;padding:0 14px;border-radius:5px;font-size:14px}
+.tablist button[aria-selected="true"]{background:var(--s2);color:var(--t1)}
+.tabpanel{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:40px;margin-top:28px;align-items:start}
+.tabpanel[hidden]{display:none}
+.tabpanel h3{font-size:20px;letter-spacing:-.02em;margin-bottom:10px}
+.tabpanel p{color:var(--t2)}
+.mini{border-radius:8px;box-shadow:0 0 0 1px var(--b1);background:var(--s1);padding:6px 18px}
+.mini.crow{grid-template-columns:110px 110px minmax(0,1fr)}
+.mini.crow:first-child{border-top:0}
+.ticks{list-style:none;margin:24px 0 0;padding:0}
+.ticks li{display:flex;gap:12px;padding:10px 0;color:var(--t2)}
+.ticks svg{flex:none;margin-top:4px;color:var(--t1)}
+.lane{border-radius:10px;box-shadow:0 0 0 1px var(--b1);background:var(--s1);padding:20px 22px}
+.lane h4{font-size:15px}
+.lane.tg{font-family:var(--mono);font-size:12px;color:var(--t3);margin:2px 0 10px}
+.lane ul{margin:0;padding-left:18px;color:var(--t2);font-size:14px}
+.hand{display:flex;align-items:center;gap:12px;padding:14px 22px;color:var(--t3);font-size:12.5px}
+.hand:before{content:"";width:1px;height:36px;background:var(--b1)}
+.stat.n{font-size:clamp(28px,3vw,36px);font-weight:600;letter-spacing:-.04em}
+.stat.d{color:var(--t2);font-size:14px;margin-top:6px}
+.faq{max-width:760px}
+.faq details{border-bottom:1px solid var(--b2)}
+.faq summary{list-style:none;display:flex;justify-content:space-between;gap:16px;padding:18px 0;font-weight:500;font-size:16px;cursor:pointer}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary:after{content:"+";color:var(--t3);font-size:20px;line-height:1}
+.faq details[open] summary:after{content:"\2212"}
+.faq details p{color:var(--t2);padding:0 0 20px;max-width:680px}
+.cta{text-align:center;padding:96px 48px}
+.cta h2{font-size:clamp(30px,4vw,44px);letter-spacing:-.045em}
+.cta p{color:var(--t2);margin-top:12px}
+.foot{border-top:1px solid var(--b2)}
+.foot-in{max-width:1080px;margin:0 auto;padding:48px 24px 32px;display:grid;grid-template-columns:1.4fr repeat(3,1fr);gap:32px}
+.foot h4{font-size:13px;font-weight:500;margin-bottom:12px}
+.foot a{display:block;color:var(--t2);font-size:14px;padding:4px 0}
+.foot a:hover{color:var(--t1)}
+.foot.about{color:var(--t3);font-size:13.5px;margin-top:12px;max-width:260px}
+.foot-bar{max-width:1080px;margin:0 auto;padding:16px 24px 40px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:var(--t3);font-size:13px}
+.phead.in{padding:80px 48px 48px}
+.phead h1{font-size:clamp(34px,4.6vw,52px);letter-spacing:-.05em;line-height:1.06}
+.phead p{color:var(--t2);font-size:17px;margin-top:14px;max-width:680px}
+.phead.meta{color:var(--t3);font-size:13px;margin-top:18px}
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.kpis.cell{padding:22px 28px;border-bottom:0}
+.kpis.cell:nth-child(3n){border-right:1px solid var(--b2)}
+.kpis.cell:last-child{border-right:0}
+.kpis.n{font-size:26px;font-weight:600;letter-spacing:-.03em}
+.kpis.l{color:var(--t2);font-size:13px}
+.toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.seg{display:inline-flex;gap:4px;padding:4px;border-radius:8px;box-shadow:0 0 0 1px var(--b1)}
+.seg button{border:0;background:transparent;color:var(--t2);height:28px;padding:0 12px;border-radius:5px;font-size:13px}
+.seg button[aria-pressed="true"]{background:var(--s2);color:var(--t1)}
+.search{height:36px;min-width:260px;border-radius:6px;border:0;box-shadow:0 0 0 1px var(--b1);background:var(--s1);color:var(--t1);padding:0 12px;font:inherit;font-size:14px}
+.table{border-radius:10px;box-shadow:0 0 0 1px var(--b1);overflow-x:auto;background:var(--s1)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:500;color:var(--t3);font-size:12.5px;padding:11px 16px;border-bottom:1px solid var(--b2);white-space:nowrap}
+td{padding:13px 16px;border-bottom:1px solid var(--b2);vertical-align:top;color:var(--t2)}
+tr:last-child td{border-bottom:0}
+td:first-child{color:var(--t1)}
+.num{text-align:right;font-family:var(--mono);font-size:13px}
+tr.rowlink{cursor:pointer}
+tr.rowlink:hover td{background:#151515}
+.sub{color:var(--t3);font-size:12.5px;margin-top:2px}
+.dots{display:inline-flex;gap:3px;vertical-align:middle;margin-right:10px}
+.dots i{width:14px;height:5px;border-radius:1px;background:var(--b1)}
+.dots i.ok{background:var(--ok)}.dots i.bad{background:var(--bad)}.dots i.warn{background:var(--warn);opacity:.7}
+.chip{display:inline-block;font-family:var(--mono);font-size:12px;padding:1px 8px;border-radius:999px;box-shadow:0 0 0 1px var(--b1);color:var(--t2);margin:0 4px 4px 0}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:40}
+.drawer{position:fixed;z-index:41;top:0;right:0;bottom:0;width:min(820px,100%);background:var(--bg);box-shadow:-1px 0 0 var(--b1);overflow-y:auto;padding:24px 28px 48px}
+.drawer-top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:16px}
+.drawer h2{font-size:22px;letter-spacing:-.02em}
+.summary{border-radius:8px;box-shadow:0 0 0 1px var(--b1);padding:14px 16px;margin:16px 0;color:var(--t2)}
+.check{display:grid;grid-template-columns:150px minmax(0,1fr) 210px;gap:16px;padding:16px 18px;border-top:1px solid var(--b2)}
+.check:first-child{border-top:0}
+.check h4{font-size:14px;margin-bottom:6px}
+.check ul{margin:0;padding:0;list-style:none;color:var(--t2);font-size:14px}
+.check li{padding:2px 0}
+.attr{text-align:right;color:var(--t3);font-size:12.5px;font-family:var(--mono)}
+details.raw{margin-top:18px}
+details.raw summary{cursor:pointer;color:var(--t2)}
+pre{margin:0;background:var(--s1);border-radius:8px;box-shadow:0 0 0 1px var(--b1);padding:16px 18px;overflow:auto;font:12.5px/1.7 var(--mono);color:var(--t2)}
+.docs{display:grid;grid-template-columns:220px minmax(0,1fr);gap:48px;padding:48px}
+.toc{position:sticky;top:88px;align-self:start;display:flex;flex-direction:column;gap:2px}
+.toc b{font-size:12.5px;font-weight:500;color:var(--t3);margin:14px 0 6px}
+.toc b:first-child{margin-top:0}
+.toc button{background:none;border:0;text-align:left;padding:5px 10px;border-radius:6px;color:var(--t2);font-size:14px}
+.toc button:hover{background:var(--s2);color:var(--t1)}
+.doc section{padding:8px 0 40px;scroll-margin-top:90px}
+.doc h2{font-size:24px;letter-spacing:-.03em;margin-bottom:12px}
+.doc h3{font-size:16px;margin:24px 0 8px}
+.doc p{color:var(--t2);margin-bottom:12px;max-width:720px}
+.doc ol,.doc ul{color:var(--t2);padding-left:20px;max-width:720px}
+.doc li{margin:6px 0}
+.codebox{border-radius:8px;box-shadow:0 0 0 1px var(--b1);overflow:hidden;margin:12px 0 8px}
+.codebox-head{display:flex;justify-content:space-between;align-items:center;padding:6px 8px 6px 14px;background:var(--s2);font-family:var(--mono);font-size:12.5px;color:var(--t2)}
+.codebox pre{border-radius:0;box-shadow:none;background:var(--s1)}
+.callout{border-radius:8px;box-shadow:0 0 0 1px var(--b1);padding:14px 16px;color:var(--t2);background:var(--s1);margin:12px 0}
+.callout b{color:var(--t1);font-weight:500}
+[data-page][hidden]{display:none}
+@media(max-width:960px){
+  .nav-links,.nav-right{display:none}.burger{display:grid}
+  .in,.hero,.shot,.cta,.strip,.docs{padding-left:20px;padding-right:20px}
+  .hero{padding-top:72px}
+  .split,.tabpanel,.docs{grid-template-columns:1fr}
+  .toc{position:static;flex-direction:row;flex-wrap:wrap}
+  .toc b{display:none}
+  .cells,.cells.four,.kpis{grid-template-columns:1fr 1fr}
+  .cells.cell,.cells.four.cell,.kpis.cell{border-right:1px solid var(--b2);border-bottom:1px solid var(--b2)}
+  .cells.cell:nth-child(2n),.cells.four.cell:nth-child(2n),.kpis.cell:nth-child(2n){border-right:0}
+  .crow,.mini.crow,.check{grid-template-columns:1fr;gap:4px}
+  .crow.md,.attr{text-align:left}
+  .foot-in{grid-template-columns:1fr 1fr}
+}
+@media(max-width:560px){
+  .cells,.cells.four,.kpis{grid-template-columns:1fr}
+  .cells.cell,.cells.four.cell,.kpis.cell{border-right:0}
+  .row.btn{width:100%}
+  .search{min-width:0;width:100%}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="nav">
+  <div class="nav-in">
+    <a class="brand" href="#/"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>SignalKiln</a>
+    <nav class="nav-links" aria-label="Main">
+      <a href="#/" data-nav="home">Product</a>
+      <a href="#/demo" data-nav="demo">Demo</a>
+      <a href="#/results" data-nav="results">Results</a>
+      <a href="#/docs" data-nav="docs">Docs</a>
+    </nav>
+    <div class="nav-right">
+      <a class="btn s sm" href="https://github.com/francoomichaeltech/signalkiln">GitHub</a>
+      <a class="btn p sm" href="#/docs">Install</a>
+    </div>
+    <button class="burger" id="burger" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mnav"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M3 14h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+  </div>
+  <nav class="mnav" id="mnav" aria-label="Mobile">
+    <a href="#/">Product</a><a href="#/demo">Demo</a><a href="#/results">Results</a><a href="#/docs">Docs</a><a href="https://github.com/francoomichaeltech/signalkiln">GitHub</a>
+  </nav>
+</header>
+
+<main>
+<!-- HOME -->
+<div data-page="home">
+  <div class="frame">
+    <section class="hero">
+      <a class="badge" href="https://github.com/francoomichaeltech/signalkiln">Open source GitHub Action · Apache-2.0 <span aria-hidden="true">→</span></a>
+      <h1>Every issue and pull request, checked before you read it.</h1>
+      <p class="lede">SignalKiln verifies the claims in each new report against your repository, reproduces the bug in a sandbox, and posts one Evidence Card that shows what is proven and what is not.</p>
+      <div class="row"><a class="btn p" href="#/docs">Install the Action</a><a class="btn s" href="#/demo">View the live demo</a></div>
+      <div class="install"><span id="uses">uses: francoomichaeltech/signalkiln@main</span><button class="copy" type="button" data-copy="uses">Copy</button></div>
+    </section>
+
+    <div class="shot">
+      <div class="window" role="figure" aria-label="An Evidence Card on a GitHub issue">
+        <div class="crumbs"><span>francoomichaeltech</span>/<b>signalkiln-demo</b><span>·</span><span>Issues</span><span>·</span><span>#7</span></div>
+        <div class="issue">
+          <div class="issue-title">Black 23.9.1 reformat already clean code expression and creates a line too long <span>#7</span></div>
+          <div class="issue-meta"><span class="open"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/></svg>Open</span>Replay of psf/black issue No. 3925</div>
+          <div class="comment">
+            <div class="comment-head"><b>github-actions</b><span class="botlbl">bot</span>commented</div>
+            <div class="comment-body">
+              <h4>Evidence card for issue #7</h4>
+              <div class="crow"><b>Claims</b><span class="st ok">Verified</span><span class="ev">3 of 4 checked. Version 23.9.1 and the flags --check and --diff exist at that tag. bug.py is the reporter's own file.</span><span class="md">model not shown</span></div>
+              <div class="crow"><b>Already fixed</b><span class="st warn">Unverified</span><span class="ev">931 commits after 23.9.1 searched. The proposed 2d7d76d was rejected because its quotes did not match.</span><span class="md">deepseek-v4p1-flash · $0.0068</span></div>
+              <div class="crow"><b>Duplicate</b><span class="st warn">Unverified</span><span class="ev">No duplicate proposed.</span><span class="md">glm-5p3 · $0.0036</span></div>
+              <div class="crow"><b>Reproduction</b><span class="st ok">Verified</span><span class="ev">The reporter's input prints BUG_PRESENT on 23.9.1 and on HEAD 316fa27. Still reproduces in the default style.</span><span class="md">deepseek-v4p1-flash · $0.0021</span></div>
+            </div>
+            <div class="comment-foot">SignalKiln reports evidence only. It never closes, approves or merges anything.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="frame band">
+    <div class="strip"><b>Replayed against real maintainer decisions in</b><span>psf/black</span><span>pypa/pip</span><span>python-poetry/poetry</span><span>prettier/prettier</span><span>vitejs/vite</span></div>
+  </div>
+
+  <div class="frame band">
+    <div class="in split">
+      <div class="sh"><div class="eyebrow">The problem</div><h2>Writing a report got cheaper. Checking one did not.</h2><p>Plausible issues and pull requests now arrive faster than volunteers can verify them. The expensive question is no longer whether a report looks right, but whether it is.</p></div>
+      <div>
+        <div class="quote"><p>"Has basically made the security list almost entirely unmanageable, with enormous duplication."</p><cite>Linus Torvalds · CNX Software, December 2, 2026</cite></div>
+        <div class="quote"><p>"20 to 50 reports in a week could be a full day just reviewing."</p><cite>RubyGems maintainers · LeadDev, February 17, 2026</cite></div>
+        <div class="quote"><p>Make "the LLM+reporter do a larger share of the work to reduce the time spent triaging."</p><cite>Willy Tarreau · The Register, April 6, 2026</cite></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="frame band">
+    <div class="in" style="padding-bottom:40px"><div class="sh"><div class="eyebrow">Checks</div><h2>Six checks. One card.</h2><p>A model suggests what to look for. Code looks it up, runs it, and decides the status.</p></div></div>
+    <div class="cells">
+      <div class="cell"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M13 13l4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><h3>Claim check</h3><p>Files, symbols, flags, and versions are looked up at the version the reporter used.</p><div class="proof">issue 7 · 3 of 4 verified at 23.9.1</div></div>
+      <div class="cell"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="10" r="2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="15" cy="10" r="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7 10h6" stroke="currentColor" stroke-width="1.5"/></svg><h3>Already fixed</h3><p>Commits after the reported release are searched for the fix, and the card names the release that shipped it.</p><div class="proof">issue 4 · 7d21b9b · 26.12.0</div></div>
+      <div class="cell"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="7" y="7" width="10" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><h3>Duplicates</h3><p>A match must quote the same text from both items. Nothing is closed for you.</p><div class="proof">123 replayed pairs · 5 repositories</div></div>
+      <div class="cell"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5l4 4-4 4M10 15h6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><h3>Reproduction</h3><p>The reporter's own input runs on the reported tag and on HEAD, with the network off.</p><div class="proof">issue 7 · BUG_PRESENT on both</div></div>
+      <div class="cell"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 4v12M15 4v6M15 14v2M5 4a2 2 0 100 0M15 10a2 2 0 100 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><h3>Pull request integrity</h3><p>New tests must fail before the change and pass after it. Skipped or deleted tests are flagged.</p><div class="proof">PR 5 · 3 fail before, 4 of 4 pass after</div></div>
+      <div class="cell"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5h12v8H9l-4 3v-3H4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><h3>Ask-back</h3><p>When evidence is missing, the card asks the contributor for exactly that, once.</p><div class="proof">issue 3 · asked for the missing evidence</div></div>
+    </div>
+  </div>
+
+  <div class="frame band">
+    <div class="in" style="padding-bottom:40px"><div class="sh"><div class="eyebrow">How it works</div><h2>The model proposes. Code decides.</h2></div></div>
+    <div class="cells four">
+      <div class="cell"><div class="stepn">1</div><h3>An item arrives</h3><p>A new or edited issue, or a pull request, starts the workflow in your repository.</p></div>
+      <div class="cell"><div class="stepn">2</div><h3>The model proposes</h3><p>It lists the claims, picks candidate fixes and duplicates, and writes a short reproduction script.</p></div>
+      <div class="cell"><div class="stepn">3</div><h3>Code verifies</h3><p>Searches, git history, exit codes, and test results decide each status. Nothing else can.</p></div>
+      <div class="cell"><div class="stepn">4</div><h3>One card is posted</h3><p>The same comment is edited on every run, with labels only from checks that proved them.</p></div>
+    </div>
+  </div>
+
+  <div class="frame band">
+    <div class="in">
+      <div class="sh"><div class="eyebrow">Where it runs</div><h2>One card for every kind of item.</h2></div>
+      <div class="tablist" role="tablist" aria-label="Item types">
+        <button role="tab" id="tab-issues" aria-controls="panel-issues" aria-selected="true" type="button">Issues</button>
+        <button role="tab" id="tab-prs" aria-controls="panel-prs" aria-selected="false" tabindex="-1" type="button">Pull requests</button>
+        <button role="tab" id="tab-forks" aria-controls="panel-forks" aria-selected="false" tabindex="-1" type="button">Forks</button>
+      </div>
+      <div class="tabpanel" role="tabpanel" id="panel-issues" aria-labelledby="tab-issues">
+        <div><h3>Bug reports and questions</h3><p>On issue 4, a report with no version, SignalKiln searched from the release before the latest, found the fix among 183 commits, and labelled the issue with the release that shipped it.</p><a class="link" href="#/demo/4" style="display:inline-block;margin-top:14px">Open issue 4 in the demo</a></div>
+        <div class="mini"><div class="crow"><b>Claims</b><span class="st warn">Unverified</span><span class="ev">No checkable claims in the report.</span></div><div class="crow"><b>Already fixed</b><span class="st ok">Verified</span><span class="ev">Fixed by 7d21b9b, first released in 26.12.0. Label likely-fixed:26.12.0.</span></div><div class="crow"><b>Duplicate</b><span class="st warn">Unverified</span><span class="ev">No duplicate proposed.</span></div></div>
+      </div>
+      <div class="tabpanel" role="tabpanel" id="panel-prs" aria-labelledby="tab-prs" hidden>
+        <div><h3>Pull requests that claim a fix</h3><p>On pull request 5, a replay of a real fix, the tests it added failed on the base and passed on the change. No model was called, so the check cost nothing.</p><a class="link" href="#/demo/5" style="display:inline-block;margin-top:14px">Open pull request 5 in the demo</a></div>
+        <div class="mini"><div class="crow"><b>Integrity</b><span class="st ok">Verified</span><span class="ev">4 tests selected. 3 of 4 fail on the base, 4 of 4 pass on the head. No weakened tests.</span></div></div>
+      </div>
+      <div class="tabpanel" role="tabpanel" id="panel-forks" aria-labelledby="tab-forks" hidden>
+        <div><h3>Pull requests from forks</h3><p>Pull request 8 came from a fork and skipped an existing test. Its tests ran with no secrets and the network off, and a separate job posted the result after checking it.</p><a class="link" href="#/demo/8" style="display:inline-block;margin-top:14px">Open pull request 8 in the demo</a></div>
+        <div class="mini"><div class="crow"><b>Integrity</b><span class="st bad">Failed</span><span class="ev">An added skip marker disables a test at tests/test_black.py:188. Label weakened-tests. Constructed demo.</span></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="frame band">
+    <div class="in split">
+      <div class="sh"><div class="eyebrow">Security</div><h2>Built for code you did not write.</h2><p>Every report and pull request is treated as untrusted until code has checked it.</p>
+        <ul class="ticks">
+          <li><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Contributor code never runs where your model key lives.</li>
+          <li><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Tests and scripts run in a container with the network disabled.</li>
+          <li><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Report text reaches the model as data, never as instructions.</li>
+          <li><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>No pull_request_target. No write access for contributor code.</li>
+        </ul>
+        <a class="link" href="#/docs" style="display:inline-block;margin-top:12px">Read the security model</a>
+      </div>
+      <div>
+        <div class="lane"><h4>Untrusted job</h4><div class="tg">pull_request · reproduce</div><ul><li>Runs tests and reproduction scripts</li><li>No secrets, read-only token</li><li>Network off, memory and time limits</li></ul></div>
+        <div class="hand">A JSON result, at most 64 KB, schema checked, matched to the open pull request's head commit</div>
+        <div class="lane"><h4>Trusted job</h4><div class="tg">issues · workflow_run</div><ul><li>Holds the model key</li><li>Never checks out pull request code</li><li>Posts and edits the one card</li></ul></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="frame band">
+    <div class="in" style="padding-bottom:40px"><div class="sh"><div class="eyebrow">Results</div><h2>Measured on real history. Misses included.</h2></div></div>
+    <div class="cells four">
+      <div class="cell stat"><div class="n">0.933</div><div class="d">Already-fixed precision. 14 of 15 flags named the real fix on a psf/black sample.</div></div>
+      <div class="cell stat"><div class="n">0.720</div><div class="d">Duplicate cluster precision over 123 pairs. Below our 0.8 target, published as measured.</div></div>
+      <div class="cell stat"><div class="n">4 of 4</div><div class="d">Tests passing after the real fix 7d21b9b, with 3 of them failing before it.</div></div>
+      <div class="cell stat"><div class="n">$0</div><div class="d">Model cost of a pull request integrity check. It is code only.</div></div>
+    </div>
+  </div>
+
+  <div class="frame band">
+    <div class="in">
+      <div class="sh" style="margin-bottom:24px"><div class="eyebrow">Questions</div><h2>Frequently asked</h2></div>
+      <div class="faq">
+        <details><summary>What does it cost?</summary><p>SignalKiln is free and open source. You pay your model provider for the calls it makes. On the demo repository a full issue card cost between about $0.003 and $0.06 in model calls. Pull request integrity makes no model calls.</p></details>
+        <details><summary>Which models does it use?</summary><p>By default, open-weight models on Fireworks with automatic routing. The card names the model that served each check. Any OpenAI-compatible endpoint works, including one you host yourself.</p></details>
+        <details><summary>Does it work on private repositories?</summary><p>Yes. It runs on your own GitHub Actions runners with your repository's token. Only text taken from the report is sent to the model provider you configure. Your code stays on the runner.</p></details>
+        <details><summary>Will it close, approve, or merge anything?</summary><p>Never. It edits one comment per item and adds or removes only its own labels.</p></details>
+        <details><summary>Which languages are supported?</summary><p>Claim, already-fixed, duplicate, and ask-back checks work for any language. Reproduction and the before-and-after test run support Python today. The weakened-test audit also reads JavaScript and TypeScript.</p></details>
+        <details><summary>Can a contributor trick it?</summary><p>Report text is passed to the model as data, not instructions, and the model never sets a status. Asking the bot to mark something verified changes nothing.</p></details>
+        <details><summary>Is it safe to test a pull request from a fork?</summary><p>Yes. Its tests run in a job with no secrets and a read-only token, inside a container with the network disabled. A separate job posts the result only after validating it.</p></details>
+        <details><summary>How do I remove it?</summary><p>Delete the three workflow files. Existing cards stay as ordinary comments.</p></details>
+      </div>
+    </div>
+  </div>
+
+  <div class="frame band">
+    <section class="cta"><h2>Start with one workflow file.</h2><p>One secret. Read-only by default. Nothing is closed or merged for you.</p><div class="row"><a class="btn p" href="#/docs">Install the Action</a><a class="btn s" href="https://github.com/francoomichaeltech/signalkiln">View on GitHub</a></div></section>
+  </div>
+</div>
+
+<!-- DEMO -->
+<div data-page="demo" hidden>
+  <div class="frame phead"><div class="in"><h1>Live demo</h1><p>Evidence Cards that SignalKiln posted on signalkiln-demo, a public mirror of psf/black. Issues are replays of real upstream reports. Pull requests 6 and 8 are constructed demos and are marked as such.</p><div class="meta">Data from cards observed on December 17 and 18, 2026 · <a class="link" href="https://github.com/francoomichaeltech/signalkiln-demo">Open the repository</a></div></div></div>
+  <div class="frame band"><div class="kpis" id="kpis"></div></div>
+  <div class="frame band"><div class="in" style="padding-top:40px">
+    <div class="toolbar"><div class="seg" role="group" aria-label="Item type" id="kind"></div><input class="search" id="q" type="search" placeholder="Filter by title, label, or number" aria-label="Filter items"></div>
+    <div class="table" id="queue"></div>
+    <p class="sub" style="margin-top:14px">Items with a Failed check or a verified fix come first, then verified reproductions, then the rest. Select a row to open its card.</p>
+  </div></div>
+</div>
+
+<!-- RESULTS -->
+<div data-page="results" hidden>
+  <div class="frame phead"><div class="in"><h1>Results</h1><p>Each check is replayed against closed items from public repositories and compared with what the maintainers decided. Numbers are reported as measured, including misses.</p></div></div>
+  <div class="frame band"><div class="in">
+    <div class="sh" style="margin-bottom:20px"><h2 style="font-size:26px">Already fixed</h2><p>psf/black, 25 positives and 25 negatives, seed 42. Each issue is replayed 24 hours after its fix, expecting that commit, and 24 hours before it, expecting none.</p></div>
+    <div class="table"><table><thead><tr><th scope="col">Measure</th><th scope="col">First run</th><th scope="col">Second run</th></tr></thead><tbody>
+      <tr><td>Fix among the candidates</td><td>24 of 25</td><td>Same sample</td></tr>
+      <tr><td>Flags</td><td>15</td><td>15</td></tr>
+      <tr><td>Precision</td><td>0.933 (14 of 15)</td><td>0.933 (14 of 15)</td></tr>
+      <tr><td>Recall</td><td>0.560</td><td>0.560</td></tr>
+      <tr><td>Correct release label</td><td>14 of 14</td><td>14 of 14</td></tr>
+      <tr><td>False flags</td><td>1</td><td>1 (No. 4731)</td></tr>
+      <tr><td>Model cost</td><td>$0.49</td><td>$0.23</td></tr>
+    </tbody></table></div>
+    <p class="sub" style="margin-top:12px">Meets the 0.8 precision target on a small sample from one repository whose rules were tuned on it. The second run allowed word variants in fix quotes; it did not change precision or recall.</p>
+  </div></div>
+  <div class="frame band"><div class="in">
+    <div class="sh" style="margin-bottom:20px"><h2 style="font-size:26px">Duplicates</h2><p>psf/black, pypa/pip, python-poetry/poetry, prettier/prettier, and vitejs/vite. Ground truth is the maintainer's own duplicate mark.</p></div>
+    <div class="table"><table><thead><tr><th scope="col">Measure</th><th scope="col">Value</th></tr></thead><tbody>
+      <tr><td>Eligible pairs</td><td>123</td></tr>
+      <tr><td>Flags</td><td>25</td></tr>
+      <tr><td>Exact original found (strict precision)</td><td>0.560</td></tr>
+      <tr><td>Same duplicate cluster (cluster precision)</td><td>0.720</td></tr>
+      <tr><td>Original in the top 5 and top 10 candidates</td><td>0.512 and 0.585</td></tr>
+      <tr><td>Model cost</td><td>about $1.38</td></tr>
+    </tbody></table></div>
+    <p class="sub" style="margin-top:12px">Below the 0.8 target. Every miss is listed in eval/README.md.</p>
+  </div></div>
+  <div class="frame band"><div class="in split">
+    <div><div class="sh" style="margin-bottom:20px"><h2 style="font-size:26px">Cost by model</h2><p>From the demo cards. Each card shows the model that served each check and the cost the provider reported.</p></div><div class="table" id="costs"></div></div>
+    <div><div class="sh" style="margin-bottom:20px"><h2 style="font-size:26px">Known limits</h2></div>
+      <ul class="ticks" style="margin-top:0">
+        <li><span class="st warn" aria-hidden="true"></span>The already-fixed check sends at most 40 candidate commits to the model. A fix outside them is not found.</li>
+        <li><span class="st warn" aria-hidden="true"></span>Reproduction and the before-and-after test run support Python only.</li>
+        <li><span class="st warn" aria-hidden="true"></span>Reproduction scripts are written by a model. Code validates them and limits them to a temporary directory, but a weak script can miss a real bug.</li>
+        <li><span class="st warn" aria-hidden="true"></span>Very long reports can stop the model at its token limit. The card then says so.</li>
+        <li><span class="st warn" aria-hidden="true"></span>Matching rules were tuned on psf/black and measured on small samples.</li>
+      </ul>
+    </div>
+  </div></div>
+</div>
+
+<!-- DOCS -->
+<div data-page="docs" hidden>
+  <div class="frame phead"><div class="in"><h1>Documentation</h1><p>Install SignalKiln in a repository, understand what each job does, and fix common problems.</p></div></div>
+  <div class="frame band">
+    <div class="docs">
+      <nav class="toc" aria-label="On this page">
+        <b>Get started</b>
+        <button type="button" data-goto="d-overview">Overview</button>
+        <button type="button" data-goto="d-requirements">Requirements</button>
+        <button type="button" data-goto="d-quickstart">Quick start</button>
+        <b>Reference</b>
+        <button type="button" data-goto="d-workflows">Workflows</button>
+        <button type="button" data-goto="d-modes">Modes</button>
+        <button type="button" data-goto="d-inputs">Inputs</button>
+        <button type="button" data-goto="d-permissions">Permissions</button>
+        <button type="button" data-goto="d-policy">Policy file</button>
+        <b>Operations</b>
+        <button type="button" data-goto="d-security">Security model</button>
+        <button type="button" data-goto="d-troubleshooting">Troubleshooting</button>
+        <button type="button" data-goto="d-remove">Removing SignalKiln</button>
+      </nav>
+      <div class="doc">
+        <section id="d-overview"><h2>Overview</h2><p>SignalKiln is a GitHub Action. It runs on your own runners whenever an issue is opened or edited, or a pull request is opened or updated, and keeps one Evidence Card comment up to date on that item.</p><p>Each check ends as Verified, Failed, or Unverified. Verified and Failed need machine evidence: a file found, a commit matched, an exit code, or a test result. Everything else is Unverified, with the reason written on the card.</p></section>
+        <section id="d-requirements"><h2>Requirements</h2><ul><li>A GitHub repository with Actions enabled</li><li>An API key for Fireworks or another OpenAI-compatible model provider</li><li>For reproduction and pull request integrity: a Python project that installs with pip</li></ul></section>
+        <section id="d-quickstart"><h2>Quick start</h2><ol>
+          <li><b style="color:var(--t1);font-weight:500">Add the model key.</b> In Settings, Secrets and variables, Actions, create the secret SIGNALKILN_LLM_API_KEY.</li>
+          <li><b style="color:var(--t1);font-weight:500">Allow the actions.</b> If your repository limits which actions may run, allow francoomichaeltech/signalkiln, actions/checkout, actions/upload-artifact, and actions/download-artifact.</li>
+          <li><b style="color:var(--t1);font-weight:500">Add the three workflows</b> below to.github/workflows on your default branch.</li>
+          <li><b style="color:var(--t1);font-weight:500">Open an issue.</b> The card appears within a minute or two and is edited in place on every change.</li>
+        </ol></section>
+        <section id="d-workflows"><h2>Workflows</h2><p>Three files keep secrets away from contributor code. The full reference is in docs/install.md in the repository.</p>
+          <div class="codebox"><div class="codebox-head">.github/workflows/signalkiln.yml<button class="copy" type="button" data-copy="wf1">Copy</button></div><pre id="wf1">name: SignalKiln
+
+on:
+  issues:
+    types: [opened, edited, reopened]
+
+jobs:
+  evidence:
+    permissions:
+      contents: read
+      issues: write
+    runs-on: ubuntu-latest
+    outputs:
+      repro-planned: ${{ steps.signalkiln.outputs.repro-planned }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: francoomichaeltech/signalkiln@main
+        id: signalkiln
+        with:
+          mode: check
+          api-key: ${{ secrets.SIGNALKILN_LLM_API_KEY }}
+          github-token: ${{ github.token }}
+      - uses: actions/upload-artifact@v7
+        if: steps.signalkiln.outputs.repro-planned == 'true'
+        with:
+          name: signalkiln-repro-plan
+          path: ${{ runner.temp }}/signalkiln/repro-plan.json
+          if-no-files-found: error
+
+  reproduce:
+    needs: evidence
+    if: needs.evidence.outputs.repro-planned == 'true'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: signalkiln-repro-plan
+          path: ${{ runner.temp }}/signalkiln
+      - uses: francoomichaeltech/signalkiln@main
+        with:
+          mode: reproduce
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signalkiln-repro-result
+          path: ${{ runner.temp }}/signalkiln/repro-result.json
+          if-no-files-found: error
+
+  finalize:
+    needs: [evidence, reproduce]
+    if: needs.reproduce.result == 'success'
+    permissions:
+      contents: read
+      issues: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: signalkiln-repro-result
+          path: ${{ runner.temp }}/signalkiln
+      - uses: actions/download-artifact@v8
+        with:
+          name: signalkiln-repro-plan
+          path: ${{ runner.temp }}/signalkiln
+      - uses: francoomichaeltech/signalkiln@main
+        with:
+          mode: finalize
+          github-token: ${{ github.token }}</pre></div>
+          <div class="codebox"><div class="codebox-head">.github/workflows/signalkiln-pr.yml<button class="copy" type="button" data-copy="wf2">Copy</button></div><pre id="wf2">name: SignalKiln PR
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  integrity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: francoomichaeltech/signalkiln@main
+        with:
+          mode: integrity
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signalkiln-integrity
+          path: ${{ runner.temp }}/signalkiln/integrity-result.json
+          if-no-files-found: error</pre></div>
+          <div class="codebox"><div class="codebox-head">.github/workflows/signalkiln-pr-report.yml<button class="copy" type="button" data-copy="wf3">Copy</button></div><pre id="wf3">name: SignalKiln PR report
+
+on:
+  workflow_run:
+    workflows: ["SignalKiln PR"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: francoomichaeltech/signalkiln@main
+        with:
+          mode: integrity-report
+          github-token: ${{ github.token }}</pre></div>
+          <div class="callout"><b>Note.</b> workflow_run workflows only run from the default branch, so signalkiln-pr-report.yml must be merged there before pull request cards appear.</div>
+        </section>
+        <section id="d-modes"><h2>Modes</h2><div class="table"><table><thead><tr><th scope="col">Mode</th><th scope="col">Event</th><th scope="col">Secrets</th><th scope="col">What it does</th></tr></thead><tbody>
+          <tr><td class="mono">check</td><td>issues</td><td>Model key</td><td>Claims, already fixed, duplicates, ask-back; writes the card and a reproduction plan</td></tr>
+          <tr><td class="mono">reproduce</td><td>issues</td><td>None</td><td>Runs the planned script in the sandbox on the reported tag and on HEAD</td></tr>
+          <tr><td class="mono">finalize</td><td>issues</td><td>None</td><td>Adds the reproduction result to the same card</td></tr>
+          <tr><td class="mono">integrity</td><td>pull_request</td><td>None</td><td>Runs the change's tests before and after; audits the diff for weakened tests</td></tr>
+          <tr><td class="mono">integrity-report</td><td>workflow_run</td><td>None</td><td>Validates the result and posts the pull request card</td></tr>
+        </tbody></table></div></section>
+        <section id="d-inputs"><h2>Inputs</h2><div class="table"><table><thead><tr><th scope="col">Input</th><th scope="col">Default</th><th scope="col">Description</th></tr></thead><tbody>
+          <tr><td class="mono">mode</td><td class="mono">check</td><td>Which job this step performs</td></tr>
+          <tr><td class="mono">api-key</td><td>None</td><td>API key for the OpenAI-compatible model provider. Only the check mode needs it.</td></tr>
+          <tr><td class="mono">model</td><td>Provider default</td><td>Model name to request</td></tr>
+          <tr><td class="mono">github-token</td><td class="mono">github.token</td><td>Token used to post and update the card</td></tr>
+        </tbody></table></div><p style="margin-top:12px">Inputs for a different base URL, the response format, and the card author are listed in action.yml.</p></section>
+        <section id="d-permissions"><h2>Permissions</h2><div class="table"><table><thead><tr><th scope="col">Job</th><th scope="col">Permissions</th></tr></thead><tbody>
+          <tr><td>evidence</td><td>contents: read, issues: write</td></tr>
+          <tr><td>reproduce, integrity</td><td>contents: read</td></tr>
+          <tr><td>finalize</td><td>contents: read, issues: write</td></tr>
+          <tr><td>report</td><td>actions: read, contents: read, pull-requests: write, issues: write</td></tr>
+        </tbody></table></div></section>
+        <section id="d-policy"><h2>Policy file</h2><p>A.signalkiln.yml file in the repository root sets which checks run, the labels SignalKiln may manage, when to ask the contributor for evidence, and a budget cap for model calls. An example file is in the repository.</p></section>
+        <section id="d-security"><h2>Security model</h2><ul>
+          <li>The trusted jobs hold the model key and never check out pull request code.</li>
+          <li>The untrusted jobs run contributor code with no secrets and a read-only token. Dependencies install first; tests and scripts then run with the network disabled, under memory and time limits, as a non-root user.</li>
+          <li>The result artifact is capped at 64 KB (1 MB for the archive), parsed with a strict schema, and accepted only for an open pull request whose head commit matches the run.</li>
+          <li>Report text reaches the model as delimited data. Statuses are set only by code.</li>
+        </ul></section>
+        <section id="d-troubleshooting"><h2>Troubleshooting</h2>
+          <h3>No card appears</h3><p>Check the Actions tab. If the run says an action is not allowed, add the four actions to the allowlist in Settings, Actions.</p>
+          <h3>Pull requests get no card</h3><p>Make sure signalkiln-pr-report.yml is on the default branch. workflow_run jobs never run from other branches.</p>
+          <h3>The reproduction row says not attempted</h3><p>The card gives the reason: the project is not Python, no reported version was found, or no valid script was written after three attempts.</p>
+          <h3>A check says the model hit the token limit</h3><p>Very long reports can exceed the limit. The check stays Unverified. Shortening the report or adding the exact steps helps.</p>
+        </section>
+        <section id="d-remove"><h2>Removing SignalKiln</h2><p>Delete the three workflow files and the secret. Existing cards remain as ordinary comments, and you can remove its labels from the Labels page.</p></section>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 404 -->
+<div data-page="notfound" hidden>
+  <div class="frame phead"><div class="in" style="padding:120px 48px"><div class="mono" style="color:var(--t3)">404</div><h1 style="margin-top:12px">This page could not be found.</h1><p>The link may be old or mistyped.</p><div class="row" style="justify-content:flex-start"><a class="btn p" href="#/">Go to the home page</a><a class="btn s" href="#/docs">Read the docs</a></div></div></div>
+</div>
+</main>
+
+<footer class="foot">
+  <div class="foot-in">
+    <div><a class="brand" href="#/"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>SignalKiln</a><p class="about">Evidence for every issue and pull request, before a maintainer spends time on it.</p></div>
+    <div><h4>Product</h4><a href="#/">Overview</a><a href="#/demo">Live demo</a><a href="#/results">Results</a></div>
+    <div><h4>Docs</h4><a href="#/docs">Install</a><a href="#/docs">Workflows</a><a href="#/docs">Security model</a></div>
+    <div><h4>Project</h4><a href="https://github.com/francoomichaeltech/signalkiln">Source code</a><a href="https://github.com/francoomichaeltech/signalkiln-demo">Demo repository</a><a href="https://github.com/francoomichaeltech/signalkiln/blob/main/LICENSE">Apache-2.0 license</a></div>
+  </div>
+  <div class="foot-bar"><span>SignalKiln never closes, approves, or merges anything.</span><span>Runs on open-weight models.</span></div>
+</footer>
+
+<div id="drawer-root"></div>
+
+<script>
+const REPO = "https://github.com/francoomichaeltech/signalkiln-demo";
+const ITEMS = [
+  { number: 4, kind: "issue", title: "Have a warning when the user tries to reformat root.", labels: ["likely-fixed:26.12.0"], summary: "Likely fixed by 7d21b9b, released in 26.12.0.", checks: [
+    { name: "Claims", status: "warn", ev: ["No checkable claims in the report."], model: "deepseek-v4p1-flash-1214-ultrafast", cost: 0.0004 },
+    { name: "Already fixed", status: "ok", ev: ["No version in the report. Searched from 26.10.1, the release before the latest (26.12.0).", "183 commits searched, 40 candidates sent, one fix proposed.", { pre: "Fixed by ", code: "7d21b9b", href: REPO + "/commit/7d21b9b", post: ", first released in 26.12.0." }], model: "glm-5p3", cost: 0.0171 },
+    { name: "Duplicate", status: "warn", ev: ["No duplicate proposed."], model: "glm-5p3", cost: 0.0023 },
+    { name: "Reproduction", status: "warn", ev: ["Reported tag 26.10.1.", "Not attempted: no valid script after 3 attempts. The last script reached outside its temporary directory."], model: "deepseek-v4p1-flash-1214-ultrafast", cost: 0.0418 } ] },
+  { number: 5, kind: "pull_request", title: "Warn before formatting the filesystem root (replay of psf/black No. 5637)", labels: [], summary: "3 of 4 selected tests fail before, 4 of 4 pass after.", checks: [
+    { name: "Integrity", status: "ok", ev: ["4 tests selected from the change.", "3 of 4 fail on the base (exit 1). 4 of 4 pass on the head (exit 0).", "No weakened tests found."], model: "none", cost: 0 } ] },
+  { number: 6, kind: "pull_request", demo: true, title: "Demo: real fix plus a deliberately skipped existing test", labels: ["weakened-tests"], summary: "An added skip marker disables a test.", checks: [
+    { name: "Integrity", status: "bad", ev: ["3 of 5 selected tests fail before, 4 of 5 pass after.", { pre: "An added skip marker disables a test at ", code: "tests/test_black.py:151" }], model: "none", cost: 0 } ] },
+  { number: 7, kind: "issue", title: "Black 23.9.1 reformat already clean code expression and creates a line too long", labels: [], summary: "3 claims verified at 23.9.1. The reporter's input still produces a line over 88 characters on HEAD in the default style.", checks: [
+    { name: "Claims", status: "ok", ev: ["bug.py is not part of the repository; it is the reporter's own file.", { pre: "--check found at ", code: ".github/workflows/diff_shades.yml:148", href: REPO + "/blob/23.9.1/.github/workflows/diff_shades.yml#L148" }, { pre: "--diff found at ", code: ".github/workflows/diff_shades.yml:109", href: REPO + "/blob/23.9.1/.github/workflows/diff_shades.yml#L109" }, { pre: "Version ", code: "23.9.1", href: REPO + "/tree/23.9.1", post: " exists as a tag." }], model: null, cost: null },
+    { name: "Already fixed", status: "warn", ev: ["Version 23.9.1 from the report's claims.", "931 commits searched, 40 candidates sent, none verified.", { pre: "Proposed ", code: "2d7d76d", href: REPO + "/commit/2d7d76d", post: " was rejected because its quotes did not match." }], model: "deepseek-v4p1-flash-1214-ultrafast", cost: 0.0068 },
+    { name: "Duplicate", status: "warn", ev: ["No duplicate proposed."], model: "glm-5p3", cost: 0.0036 },
+    { name: "Reproduction", status: "ok", ev: ["Reported tag 23.9.1. HEAD 316fa27.", "The script embeds the reporter's input verbatim.", "BUG_PRESENT on 23.9.1 and on HEAD. Reproduces on the reported tag and on HEAD."], model: "deepseek-v4p1-flash-1214-ultrafast", cost: 0.0021 } ] },
+  { number: 8, kind: "pull_request", demo: true, fork: "signalkiln-contrib", title: "Demo from a fork: real fix plus a deliberately skipped existing test", labels: ["weakened-tests"], summary: "An added skip marker disables a test.", checks: [
+    { name: "Integrity", status: "bad", ev: ["Pull request from a fork. The test job ran with no secrets.", "3 of 5 selected tests fail before, 4 of 5 pass after.", { pre: "An added skip marker disables a test at ", code: "tests/test_black.py:188" }], model: "none", cost: 0 } ] }
+];
+const WORD = { ok: "Verified", bad: "Failed", warn: "Unverified" };
+const state = { kind: "all", q: "" };
+const drawerRoot = document.getElementById("drawer-root");
+let returnFocus = null;
+
+function esc(v) { const m = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }; return String(v).replace(/[&<>"']/g, (c) => m[c]); }
+function money(v) { if (v === null) return "not shown"; return v === 0? "$0": "$" + v.toFixed(4); }
+function modelName(m) { if (m === null) return "model not shown"; return m === "none"? "no model": m; }
+function evidence(e) { if (typeof e === "string") return esc(e); const c = '<code>' + esc(e.code) + "</code>"; return esc(e.pre || "") + (e.href? '<a class="link" href="' + esc(e.href) + '">' + c + "</a>": c) + esc(e.post || ""); }
+function count(it, s) { return it.checks.filter((c) => c.status === s).length; }
+function spend(it) { return it.checks.reduce((a, c) => a + (c.cost || 0), 0); }
+function rank(it) { if (it.checks.some((c) => c.status === "bad" || (c.status === "ok" && (c.name === "Already fixed" || c.name === "Duplicate")))) return 0; if (it.checks.some((c) => c.name === "Reproduction" && c.status === "ok")) return 1; return 2; }
+function kindName(it) { return it.kind === "issue"? "Issue": "Pull request"; }
+
+function renderDemo() {
+  const all = ITEMS.flatMap((i) => i.checks);
+  const total = all.reduce((a, c) => a + (c.cost || 0), 0);
+  const k = (n, l) => '<div class="cell"><div class="n">' + n + '</div><div class="l">' + l + "</div></div>";
+  document.getElementById("kpis").innerHTML = k(ITEMS.length, "Items with a card") + k(all.filter((c) => c.status === "ok").length, "Verified checks") + k(all.filter((c) => c.status === "bad").length, "Failed checks") + k(all.filter((c) => c.status === "warn").length, "Unverified checks") + k("$" + total.toFixed(4), "Model spend shown");
+  document.getElementById("kind").innerHTML = [["all", "All"], ["issue", "Issues"], ["pull_request", "Pull requests"]].map(([v, l]) => '<button type="button" data-kind="' + v + '" aria-pressed="' + (state.kind === v) + '">' + l + "</button>").join("");
+  const q = state.q.trim().toLowerCase();
+  const rows = ITEMS.slice().sort((a, b) => rank(a) - rank(b) || a.number - b.number).filter((i) => (state.kind === "all" || i.kind === state.kind) && (!q || (i.number + " " + i.title + " " + i.labels.join(" ")).toLowerCase().includes(q)));
+  const body = rows.map((i) => '<tr class="rowlink" data-n="' + i.number + '"><td><a href="#/demo/' + i.number + '">' + esc(i.title) + '</a><div class="sub">' + kindName(i) + " #" + i.number + (i.fork? " · from fork " + esc(i.fork): "") + (i.demo? " · constructed demo": "") + "</div></td>" +
+    '<td><span class="dots" aria-hidden="true">' + i.checks.map((c) => '<i class="' + c.status + '"></i>').join("") + "</span>" + count(i, "ok") + " verified · " + count(i, "bad") + " failed · " + count(i, "warn") + " unverified</td>" +
+    "<td>" + (i.labels.length? i.labels.map((l) => '<span class="chip">' + esc(l) + "</span>").join(""): '<span class="sub">None</span>') + '</td><td class="num">' + money(spend(i)) + "</td></tr>").join("");
+  document.getElementById("queue").innerHTML = rows.length? '<table><thead><tr><th scope="col">Item</th><th scope="col">Checks</th><th scope="col">Labels</th><th scope="col" class="num">Model spend</th></tr></thead><tbody>' + body + "</tbody></table>": '<p style="padding:32px;text-align:center" class="sub">No items match these filters.</p>';
+  document.querySelectorAll("[data-kind]").forEach((b) => b.addEventListener("click", () => { state.kind = b.dataset.kind; renderDemo(); }));
+  document.querySelectorAll("tr.rowlink").forEach((tr) => tr.addEventListener("click", (e) => { if (!e.target.closest("a")) location.hash = "#/demo/" + tr.dataset.n; }));
+}
+function renderCosts() {
+  const by = {};
+  ITEMS.forEach((i) => i.checks.forEach((c) => { if (c.cost) by[c.model] = (by[c.model] || 0) + c.cost; }));
+  const total = Object.values(by).reduce((a, v) => a + v, 0);
+  document.getElementById("costs").innerHTML = '<table><thead><tr><th scope="col">Model</th><th scope="col" class="num">Cost</th></tr></thead><tbody>' + Object.entries(by).sort((a, b) => b[1] - a[1]).map(([m, v]) => '<tr><td class="mono">' + esc(m) + '</td><td class="num">$' + v.toFixed(4) + "</td></tr>").join("") + '<tr><td>Total</td><td class="num">$' + total.toFixed(4) + "</td></tr></tbody></table>";
+}
+function openDrawer(n) {
+  const it = ITEMS.find((i) => i.number === n);
+  if (!it) return;
+  returnFocus = document.activeElement;
+  drawerRoot.innerHTML = '<div class="scrim" data-close></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dt">' +
+    '<div class="drawer-top"><div><div class="sub">' + kindName(it) + " #" + it.number + (it.demo? " · constructed demo": "") + '</div><h2 id="dt">' + esc(it.title) + '</h2></div><button class="btn s sm" type="button" id="dclose">Close</button></div>' +
+    "<div>" + it.labels.map((l) => '<span class="chip">' + esc(l) + "</span>").join("") + ' <a class="link" href="' + REPO + (it.kind === "issue"? "/issues/": "/pull/") + it.number + '">Open on GitHub</a></div>' +
+    '<div class="summary">' + esc(it.summary) + '</div><div class="table">' +
+    it.checks.map((c) => '<div class="check"><div><h4>' + esc(c.name) + '</h4><span class="st ' + c.status + '">' + WORD[c.status] + "</span></div><ul>" + c.ev.map((e) => "<li>" + evidence(e) + "</li>").join("") + '</ul><div class="attr">' + esc(modelName(c.model)) + "<br>" + money(c.cost) + "</div></div>").join("") +
+    '</div><details class="raw"><summary>Card record (JSON)</summary><pre>' + esc(JSON.stringify(it, null, 2)) + '</pre></details><p class="sub" style="margin-top:16px">SignalKiln reports evidence only. It never closes, approves, or merges anything.</p></aside>';
+  drawerRoot.querySelector("[data-close]").addEventListener("click", closeDrawer);
+  document.getElementById("dclose").addEventListener("click", closeDrawer);
+  document.getElementById("dclose").focus();
+  document.body.style.overflow = "hidden";
+}
+function closeDrawer() {
+  if (!drawerRoot.innerHTML) return;
+  drawerRoot.innerHTML = "";
+  document.body.style.overflow = "";
+  history.replaceState(null, "", "#/demo");
+  if (returnFocus && document.contains(returnFocus)) returnFocus.focus();
+}
+function route() {
+  const parts = location.hash.replace(/^#\/?/, "").split("/");
+  let name = parts[0] || "home";
+  const pages = Array.from(document.querySelectorAll("[data-page]"));
+  if (!pages.some((p) => p.dataset.page === name)) name = "notfound";
+  pages.forEach((p) => { p.hidden = p.dataset.page!== name; });
+  document.querySelectorAll("[data-nav]").forEach((a) => { if (a.dataset.nav === name) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  drawerRoot.innerHTML = "";
+  document.body.style.overflow = "";
+  document.getElementById("mnav").classList.remove("open");
+  document.getElementById("burger").setAttribute("aria-expanded", "false");
+  if (name === "demo") { renderDemo(); if (parts[1]) { openDrawer(Number(parts[1])); return; } }
+  if (name === "results") renderCosts();
+  window.scrollTo(0, 0);
+}
+document.getElementById("q").addEventListener("input", (e) => { state.q = e.target.value; renderDemo(); });
+document.getElementById("burger").addEventListener("click", (e) => { const m = document.getElementById("mnav"); const open =!m.classList.contains("open"); m.classList.toggle("open", open); e.currentTarget.setAttribute("aria-expanded", String(open)); });
+document.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => {
+  const text = document.getElementById(b.dataset.copy).textContent;
+  const done = () => { b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1500); };
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, done); else done();
+}));
+document.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("click", () => document.getElementById(b.dataset.goto).scrollIntoView({ behavior: "smooth" })));
+const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+function selectTab(t) { tabs.forEach((x) => { const on = x === t; x.setAttribute("aria-selected", String(on)); x.tabIndex = on? 0: -1; document.getElementById(x.getAttribute("aria-controls")).hidden =!on; }); t.focus(); }
+tabs.forEach((t, i) => { t.addEventListener("click", () => selectTab(t)); t.addEventListener("keydown", (e) => { if (e.key === "ArrowRight") selectTab(tabs[(i + 1) % tabs.length]); if (e.key === "ArrowLeft") selectTab(tabs[(i + tabs.length - 1) % tabs.length]); }); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
+window.addEventListener("hashchange", route);
+route();
+</script>
+</body>
+</html>
