@@ -96,6 +96,8 @@ describe("renderCardMarkdown", () => {
     expect(markdown).toContain("`glm-5p3`");
     expect(markdown).toContain("no corpus");
     expect(markdown).toContain("Evidence card for issue #2863");
+    expect(markdown).toContain("| no model | $0 |");
+    expect(markdown).not.toContain("| none | cost not reported |");
   });
 
   it("renders costs as US dollars rounded to 4 decimals, and a null cost as cost not reported", () => {

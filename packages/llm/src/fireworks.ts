@@ -60,9 +60,17 @@ export interface CompleteJsonRequest<T> {
   readonly maxTokens: number;
 }
 
+export interface CompleteTextRequest {
+  readonly system: string;
+  readonly user: string;
+  readonly maxTokens: number;
+  readonly reasoningEffort?: "low" | "medium" | "high" | undefined;
+}
+
 export interface FireworksUsage {
   readonly promptTokens: number;
   readonly completionTokens: number;
+  readonly reasoningTokens?: number | undefined;
   /**
    * usage.cost exactly as the provider reported it, null when the response has
    * no cost. Never estimated.
@@ -95,6 +103,17 @@ export interface CompleteJsonError {
 
 export type CompleteJsonResult<T> = CompleteJsonOk<T> | CompleteJsonError;
 
+export interface CompleteTextOk {
+  readonly ok: true;
+  readonly content: string;
+  readonly model: string;
+  readonly finishReason: string | null;
+  readonly usage: FireworksUsage;
+  readonly latencyMs: number;
+}
+
+export type CompleteTextResult = CompleteTextOk | CompleteJsonError;
+
 export interface LlmClient {
   /**
    * Sends the prompt and returns parsed, schema-validated JSON. Expected
@@ -102,6 +121,11 @@ export interface LlmClient {
    * results, never as thrown errors.
    */
   completeJson<T>(request: CompleteJsonRequest<T>): Promise<CompleteJsonResult<T>>;
+  /**
+   * Sends a prompt for unstructured text without a response_format constraint.
+   * Expected provider failures use the same result kinds as completeJson.
+   */
+  completeText(request: CompleteTextRequest): Promise<CompleteTextResult>;
 }
 
 /** The historical name of the generic client; kept so existing callers work. */
@@ -139,6 +163,8 @@ const apiResponseSchema = z.object({
       prompt_tokens: z.number(),
       completion_tokens: z.number(),
       cost: z.number().nullish(),
+      reasoning_tokens: z.number().optional(),
+      completion_tokens_details: z.object({ reasoning_tokens: z.number().optional() }).optional(),
     })
     .nullish(),
 });
@@ -194,10 +220,13 @@ function errorResult(
 type ApiResponse = z.output<typeof apiResponseSchema>;
 
 function usageFrom(envelope: ApiResponse): FireworksUsage {
+  const reasoningTokens =
+    envelope.usage?.reasoning_tokens ?? envelope.usage?.completion_tokens_details?.reasoning_tokens;
   return {
     promptTokens: envelope.usage?.prompt_tokens ?? 0,
     completionTokens: envelope.usage?.completion_tokens ?? 0,
     costUsd: envelope.usage?.cost ?? null,
+    ...(reasoningTokens === undefined ? {} : { reasoningTokens }),
   };
 }
 
@@ -402,6 +431,137 @@ export function createLlmClient(options: LlmClientOptions): LlmClient {
         return {
           ok: true,
           data: validated.data,
+          model: envelope.model,
+          finishReason: choice.finish_reason,
+          usage: usageFrom(envelope),
+          latencyMs,
+        };
+      }
+    },
+    async completeText(request: CompleteTextRequest): Promise<CompleteTextResult> {
+      const url = `${baseUrl}/chat/completions`;
+      const body = JSON.stringify({
+        model: options.model,
+        temperature: 0,
+        max_tokens: request.maxTokens,
+        messages: [
+          { role: "system", content: request.system },
+          { role: "user", content: request.user },
+        ],
+        ...(request.reasoningEffort === undefined
+          ? {}
+          : { reasoning_effort: request.reasoningEffort }),
+      });
+      const headers = {
+        authorization: `Bearer ${options.apiKey}`,
+        "content-type": "application/json",
+      };
+
+      let attempt = 1;
+      for (;;) {
+        const startedAt = performance.now();
+        let response: FireworksFetchResponse;
+        try {
+          response = await fetchImpl(url, { method: "POST", headers, body });
+        } catch (error) {
+          if (attempt >= MAX_ATTEMPTS) {
+            const causeCode = causeCodeOf(error);
+            return errorResult(
+              "unavailable",
+              `Could not reach the model provider${causeCode === null ? "" : ` (cause ${causeCode})`}: ` +
+                `${messageOf(error)}. Retried once and failed again; try again later.`,
+            );
+          }
+          await sleep(retryDelayMs);
+          attempt += 1;
+          continue;
+        }
+        const latencyMs = Math.round(performance.now() - startedAt);
+
+        if (response.status === 401 || response.status === 403) {
+          return errorResult(
+            "auth",
+            `The model provider rejected the request as unauthorized (HTTP ${response.status}). ` +
+              "Check the API key and try again.",
+          );
+        }
+        if (response.status === 429 || response.status >= 500) {
+          if (attempt >= MAX_ATTEMPTS) {
+            return errorResult(
+              "unavailable",
+              `The model provider was unavailable (HTTP ${response.status}). Retried once and ` +
+                "failed again; try again later.",
+            );
+          }
+          await sleep(retryDelayMs);
+          attempt += 1;
+          continue;
+        }
+        if (response.status < 200 || response.status >= 300) {
+          throw new Error(
+            `The model provider returned an unexpected HTTP status ${response.status}. Check the ` +
+              "text completion request and try again.",
+          );
+        }
+
+        let rawBody: unknown;
+        try {
+          rawBody = await response.json();
+        } catch (error) {
+          throw new Error(
+            `The model provider returned a body that is not JSON: ${messageOf(error)}. Please ` +
+              "report this as a SignalKiln bug.",
+          );
+        }
+        const envelopeResult = apiResponseSchema.safeParse(rawBody);
+        if (!envelopeResult.success) {
+          throw new Error(
+            `The model provider returned a response SignalKiln could not parse: ${envelopeResult.error.message}. ` +
+              "Please report this as a SignalKiln bug.",
+          );
+        }
+        const envelope = envelopeResult.data;
+        const choice = envelope.choices.at(0);
+        if (choice === undefined) {
+          throw new Error(
+            "The model provider returned no choice in the response. Please report this as a SignalKiln bug.",
+          );
+        }
+        if (choice.finish_reason === "length") {
+          if (attempt >= MAX_ATTEMPTS) {
+            return errorResult(
+              "truncated",
+              'The model hit the token limit twice before finishing (finish_reason "length"). Increase maxTokens or simplify the request.',
+              {
+                model: envelope.model,
+                finishReason: choice.finish_reason,
+                usage: usageFrom(envelope),
+              },
+            );
+          }
+          await sleep(retryDelayMs);
+          attempt += 1;
+          continue;
+        }
+        const content = choice.message.content;
+        if (content === null) {
+          if (attempt >= MAX_ATTEMPTS) {
+            return errorResult(
+              "invalid_output",
+              "The model output was empty after two attempts. Adjust the prompt.",
+              {
+                model: envelope.model,
+                finishReason: choice.finish_reason,
+                usage: usageFrom(envelope),
+              },
+            );
+          }
+          attempt += 1;
+          continue;
+        }
+        return {
+          ok: true,
+          content,
           model: envelope.model,
           finishReason: choice.finish_reason,
           usage: usageFrom(envelope),

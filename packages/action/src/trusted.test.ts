@@ -8,11 +8,10 @@ import { compactReport } from "@signalkiln/core/claims";
 import type { LlmClient } from "@signalkiln/llm";
 import { describe, expect, it, vi } from "vitest";
 import type { GitHubIssueClient } from "./github/card.ts";
+import { createReproScriptRequest, REPRO_SCRIPT_MAX_TOKENS } from "./reproRequest.ts";
 import {
   createModelBudget,
-  createReproScriptRequest,
   isPythonProject,
-  REPRO_SCRIPT_MAX_TOKENS,
   resolveTrustedReportedTag,
   run,
   setReproPlannedOutput,
@@ -40,6 +39,9 @@ function throwingLlm(): LlmClient {
     completeJson: vi.fn(async () => {
       throw new Error("model unavailable");
     }),
+    completeText: vi.fn(async () => {
+      throw new Error("model unavailable");
+    }),
   };
 }
 
@@ -64,6 +66,10 @@ describe("trusted run", () => {
 
     expect(REPRO_SCRIPT_MAX_TOKENS).toBeGreaterThan(2000);
     expect(request.maxTokens).toBe(REPRO_SCRIPT_MAX_TOKENS);
+    expect(request.maxTokens).toBe(6000);
+    expect(request.reasoningEffort).toBe("low");
+    expect(request).not.toHaveProperty("responseFormat");
+    expect(request).not.toHaveProperty("jsonSchema");
     expect(request.user).toContain(compactedReport);
     expect(request.user).not.toContain(body);
   });
@@ -154,6 +160,11 @@ describe("trusted run", () => {
     };
     const llm: LlmClient = {
       completeJson: vi.fn().mockResolvedValueOnce(truncated).mockResolvedValueOnce(truncated),
+      completeText: vi.fn(async () => ({
+        ok: false as const,
+        kind: "unavailable" as const,
+        message: "not used in this test",
+      })),
     };
     const client = githubClient();
     await run({

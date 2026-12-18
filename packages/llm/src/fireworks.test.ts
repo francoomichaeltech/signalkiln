@@ -90,6 +90,63 @@ describe("completeJson", () => {
       type: "json_schema",
       json_schema: { name: "claims", strict: true, schema: { type: "object" } },
     });
+    expect(sentBody.reasoning_effort).toBeUndefined();
+  });
+
+  describe("completeText", () => {
+    it("uses a larger plain-text request and sends only the requested reasoning effort", async () => {
+      const fetch = fakeFetch([
+        jsonResponse(
+          200,
+          fireworksBody("```python\nprint('BUG_PRESENT')\n```", {
+            usage: {
+              prompt_tokens: 300,
+              completion_tokens: 600,
+              reasoning_tokens: 42,
+              cost: 0.01,
+            },
+          }),
+        ),
+      ]);
+      const result = await createClient(fetch).completeText({
+        system: "Return one Python block.",
+        user: "compact report",
+        maxTokens: 6000,
+        reasoningEffort: "low",
+      });
+
+      expect(result).toMatchObject({
+        ok: true,
+        content: "```python\nprint('BUG_PRESENT')\n```",
+        usage: { promptTokens: 300, completionTokens: 600, reasoningTokens: 42 },
+      });
+      const call = fetch.mock.calls[0];
+      const sentBody = JSON.parse(call?.[1].body ?? "{}");
+      expect(sentBody.max_tokens).toBe(6000);
+      expect(sentBody.reasoning_effort).toBe("low");
+      expect(sentBody.response_format).toBeUndefined();
+    });
+
+    it("returns an honest truncated result after two length responses", async () => {
+      const fetch = fakeFetch([
+        jsonResponse(200, fireworksBody("```python\nprint(", { finishReason: "length" })),
+        jsonResponse(200, fireworksBody("```python\nprint(", { finishReason: "length" })),
+      ]);
+
+      const result = await createClient(fetch).completeText({
+        system: "Return one Python block.",
+        user: "compact report",
+        maxTokens: 6000,
+        reasoningEffort: "low",
+      });
+
+      expect(result).toMatchObject({
+        ok: false,
+        kind: "truncated",
+        finishReason: "length",
+      });
+      expect(fetch).toHaveBeenCalledTimes(2);
+    });
   });
 
   it("reports costUsd as null when the response has no usage.cost", async () => {

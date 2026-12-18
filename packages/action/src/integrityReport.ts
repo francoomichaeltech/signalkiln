@@ -1,5 +1,6 @@
 import type { CheckStatus } from "@signalkiln/core";
 import type { EvidenceCard } from "@signalkiln/core/card";
+import { renderModelAndCost } from "@signalkiln/core/cardMarkdown";
 import { decideIntegrityStatus } from "@signalkiln/core/integrity";
 import {
   type IntegrityArtifact,
@@ -121,11 +122,12 @@ export function formatIntegrityCardRow(integrity: IntegrityCardInput): Integrity
       : decision.status === "failed"
         ? "Failed"
         : "Unverified";
+  const attribution = renderModelAndCost(null, null);
   return {
     status,
     checkStatus: decision.status,
     evidence: rowDetail,
-    row: `| Integrity | ${status} | ${rowDetail} | none | cost not reported |`,
+    row: `| Integrity | ${status} | ${rowDetail} | ${attribution.model} | ${attribution.cost} |`,
     weakened: decision.label === "weakened-tests",
   };
 }

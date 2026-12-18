@@ -106,7 +106,7 @@ describe("integrity-report mode", () => {
 
 | Check | Status | Evidence | Model | Cost |
 | ----- | ------ | -------- | ----- | ---- |
-| Integrity | Verified | 3 of 4 selected tests fail before, 4 of 4 pass after | none | cost not reported |
+| Integrity | Verified | 3 of 4 selected tests fail before, 4 of 4 pass after | no model | $0 |
 
 **Summary:** 3 of 4 selected tests fail before, 4 of 4 pass after
 

@@ -2,14 +2,14 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { compactReport } from "@signalkiln/core/claims";
 import {
   decideReproStatus,
-  REPRO_SYSTEM_PROMPT,
-  reproJsonSchema,
-  reproOutputSchema,
+  parseReproScriptBlock,
   validateReproScript,
 } from "@signalkiln/core/repro";
-import { asUntrustedData, createLlmClient, resolveLlmConfig } from "@signalkiln/llm";
+import { createLlmClient, resolveLlmConfig } from "@signalkiln/llm";
+import { createReproScriptRequest } from "./reproRequest.ts";
 import { runRepro } from "./untrusted/repro.ts";
 
 const execFileAsync = promisify(execFile);
@@ -64,21 +64,19 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
       script = await readFile(options.scriptFile, "utf8");
     } else {
       const llm = createLlmClient(resolveLlmConfig(process.env));
-      const extraction = await llm.completeJson({
-        system: REPRO_SYSTEM_PROMPT,
-        user: asUntrustedData("bug report", report),
-        schemaName: "reproduction-script",
-        jsonSchema: reproJsonSchema,
-        zodSchema: reproOutputSchema,
-        maxTokens: 2000,
-      });
+      const extraction = await llm.completeText(createReproScriptRequest(compactReport(report)));
       if (!extraction.ok) {
         console.error(
           `Could not generate reproduction script (${extraction.kind}): ${extraction.message}`,
         );
         return 1;
       }
-      script = extraction.data.script;
+      const parsed = parseReproScriptBlock(extraction.content);
+      if (!parsed.ok) {
+        console.error(parsed.reason);
+        return 1;
+      }
+      script = parsed.script;
     }
     const validation = validateReproScript(script);
     if (!validation.valid) {

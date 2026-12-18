@@ -139,6 +139,16 @@ function renderCost(costUsd: number | null): string {
   return costUsd === null ? "cost not reported" : `$${costUsd.toFixed(4)}`;
 }
 
+export function renderModelAndCost(
+  servedModel: string | null,
+  costUsd: number | null,
+): { readonly model: string; readonly cost: string } {
+  if (servedModel === null) {
+    return { model: "no model", cost: "$0" };
+  }
+  return { model: codeSpan(servedModel), cost: renderCost(costUsd) };
+}
+
 function renderCheckRow(check: EvidenceCardCheck, options: CardMarkdownOptions): string {
   const statusWord = STATUS_WORDS[check.status] ?? check.status;
   const status = check.statusDetail === null ? statusWord : `${statusWord} (${check.statusDetail})`;
@@ -146,8 +156,8 @@ function renderCheckRow(check: EvidenceCardCheck, options: CardMarkdownOptions):
     check.evidence.length === 0
       ? "no evidence recorded"
       : check.evidence.map((entry) => renderEntry(entry, options)).join("<br>");
-  const model = check.servedModel === null ? "none" : codeSpan(check.servedModel);
-  return `| ${neutralizeText(check.title)} | ${status} | ${evidence} | ${model} | ${renderCost(check.costUsd)} |`;
+  const attribution = renderModelAndCost(check.servedModel, check.costUsd);
+  return `| ${neutralizeText(check.title)} | ${status} | ${evidence} | ${attribution.model} | ${attribution.cost} |`;
 }
 
 /**

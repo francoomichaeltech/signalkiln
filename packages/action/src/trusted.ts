@@ -41,12 +41,7 @@ import {
 } from "@signalkiln/core/fixed";
 import type { ReportTagResolution } from "@signalkiln/core/reportTags";
 import { resolveFallbackReportedTag } from "@signalkiln/core/reportTags";
-import {
-  REPRO_SYSTEM_PROMPT,
-  reproJsonSchema,
-  reproOutputSchema,
-  validateReproScript,
-} from "@signalkiln/core/repro";
+import { parseReproScriptBlock, validateReproScript } from "@signalkiln/core/repro";
 import {
   asUntrustedData,
   createLlmClient,
@@ -74,6 +69,7 @@ import {
   reproResultSchema,
 } from "./modes.ts";
 import { createRepoSearch, type RepoSearch } from "./repoSearch.ts";
+import { createReproScriptRequest, REPRO_SCRIPT_MAX_TOKENS } from "./reproRequest.ts";
 
 export interface TrustedIssueRecord {
   readonly number: number;
@@ -123,7 +119,6 @@ interface IssueListClient {
 const CLAIMS_MAX_TOKENS = 2000;
 const FIX_MAX_TOKENS = 1000;
 const DUPLICATE_MAX_TOKENS = 4000;
-export const REPRO_SCRIPT_MAX_TOKENS = 4000;
 const DUPLICATE_CANDIDATES = 10;
 const MAX_MODEL_CALLS = 4;
 
@@ -195,16 +190,7 @@ function extractionSummary(extraction: {
   return { servedModel: extraction.model ?? null, costUsd: extraction.usage?.costUsd ?? null };
 }
 
-export function createReproScriptRequest(compactedReport: string) {
-  return {
-    system: REPRO_SYSTEM_PROMPT,
-    user: asUntrustedData("bug report", compactedReport),
-    schemaName: "reproduction-script",
-    jsonSchema: reproJsonSchema,
-    zodSchema: reproOutputSchema,
-    maxTokens: REPRO_SCRIPT_MAX_TOKENS,
-  };
-}
+export { createReproScriptRequest, REPRO_SCRIPT_MAX_TOKENS };
 
 async function runClaimsCheck(
   client: LlmClient,
@@ -810,7 +796,7 @@ export async function run(input: TrustedRunInput): Promise<TrustedRunResult> {
           costUsd: null,
         };
       } else {
-        const extraction = await llmClient.completeJson(createReproScriptRequest(compactedReport));
+        const extraction = await llmClient.completeText(createReproScriptRequest(compactedReport));
         if (!extraction.ok) {
           reproductionInput = {
             ran: false,
@@ -825,11 +811,11 @@ export async function run(input: TrustedRunInput): Promise<TrustedRunResult> {
             costUsd: extraction.usage?.costUsd ?? null,
           };
         } else {
-          const validation = validateReproScript(extraction.data.script);
-          if (!validation.valid) {
+          const parsed = parseReproScriptBlock(extraction.content);
+          if (!parsed.ok) {
             reproductionInput = {
               ran: false,
-              reason: `not attempted: the proposed script was rejected (${validation.reason})`,
+              reason: `not attempted: the model output was rejected (${parsed.reason})`,
               status: "unverified",
               label: null,
               planned: false,
@@ -838,39 +824,53 @@ export async function run(input: TrustedRunInput): Promise<TrustedRunResult> {
               costUsd: extraction.usage.costUsd,
             };
           } else {
-            const execFileAsync = promisify(execFile);
-            const head = await execFileAsync("git", ["rev-parse", "HEAD"], {
-              cwd: repoDir,
-              timeout: 30_000,
-            });
-            const headSha = head.stdout.trim();
-            const planDir = join(process.env.RUNNER_TEMP, "signalkiln");
-            await mkdir(planDir, { recursive: true });
-            await writeFile(
-              join(planDir, "repro-plan.json"),
-              JSON.stringify({
-                issueNumber: input.issueNumber,
+            const validation = validateReproScript(parsed.script);
+            if (!validation.valid) {
+              reproductionInput = {
+                ran: false,
+                reason: `not attempted: the proposed script was rejected (${validation.reason})`,
+                status: "unverified",
+                label: null,
+                planned: false,
                 reportedTag: fixed.reportedTag,
-                headSha,
-                script: extraction.data.script,
-                rationale: extraction.data.rationale,
                 servedModel: extraction.model,
                 costUsd: extraction.usage.costUsd,
-              }),
-              "utf8",
-            );
-            reproPlanned = true;
-            reproductionInput = {
-              ran: false,
-              reason: "pending",
-              status: "unverified",
-              label: null,
-              planned: true,
-              reportedTag: fixed.reportedTag,
-              headSha,
-              servedModel: extraction.model,
-              costUsd: extraction.usage.costUsd,
-            };
+              };
+            } else {
+              const execFileAsync = promisify(execFile);
+              const head = await execFileAsync("git", ["rev-parse", "HEAD"], {
+                cwd: repoDir,
+                timeout: 30_000,
+              });
+              const headSha = head.stdout.trim();
+              const planDir = join(process.env.RUNNER_TEMP, "signalkiln");
+              await mkdir(planDir, { recursive: true });
+              await writeFile(
+                join(planDir, "repro-plan.json"),
+                JSON.stringify({
+                  issueNumber: input.issueNumber,
+                  reportedTag: fixed.reportedTag,
+                  headSha,
+                  script: parsed.script,
+                  rationale: "",
+                  servedModel: extraction.model,
+                  costUsd: extraction.usage.costUsd,
+                }),
+                "utf8",
+              );
+              reproPlanned = true;
+              reproductionInput = {
+                ran: false,
+                reason: "pending",
+                status: "unverified",
+                label: null,
+                planned: true,
+                reportedTag: fixed.reportedTag,
+                headSha,
+                servedModel: extraction.model,
+                costUsd: extraction.usage.costUsd,
+              };
+            }
           }
         }
       }

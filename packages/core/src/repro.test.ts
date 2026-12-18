@@ -1,5 +1,41 @@
 import { describe, expect, it } from "vitest";
-import { decideReproStatus, markerCount, validateReproScript } from "./repro.ts";
+import {
+  decideReproStatus,
+  markerCount,
+  parseReproScriptBlock,
+  validateReproScript,
+} from "./repro.ts";
+
+describe("parseReproScriptBlock", () => {
+  it("extracts the script from exactly one Python fenced block", () => {
+    expect(
+      parseReproScriptBlock("Use this script:\n```python\nprint('BUG_PRESENT')\n```\n"),
+    ).toEqual({
+      ok: true,
+      script: "print('BUG_PRESENT')",
+    });
+  });
+
+  it("rejects zero or multiple fenced blocks", () => {
+    expect(parseReproScriptBlock("print('BUG_PRESENT')")).toMatchObject({
+      ok: false,
+      reason: "Expected exactly one fenced Python code block; found 0.",
+    });
+    expect(
+      parseReproScriptBlock("```python\nprint('BUG_PRESENT')\n```\n```python\npass\n```"),
+    ).toMatchObject({
+      ok: false,
+      reason: "Expected exactly one fenced Python code block; found 2.",
+    });
+  });
+
+  it("requires the single block to be marked Python", () => {
+    expect(parseReproScriptBlock("```text\nprint('BUG_PRESENT')\n```")).toMatchObject({
+      ok: false,
+      reason: "The fenced code block must be marked python.",
+    });
+  });
+});
 
 describe("decideReproStatus", () => {
   it("is Verified fixed between reported and HEAD", () => {
