@@ -55,6 +55,7 @@ describe("trusted run", () => {
         headSha: "7d21b9b",
         script: "print('BUG_PRESENT')",
         rationale: "",
+        attemptsUsed: 3,
         servedModel: "deepseek-v4p1-flash-1214-ultrafast",
         costUsd: 0.0031,
       },
@@ -71,6 +72,7 @@ describe("trusted run", () => {
     );
 
     expect(row).toContain("| `deepseek-v4p1-flash-1214-ultrafast` | $0.0031 |");
+    expect(row).toContain("script accepted on attempt 3 of 3");
   });
 
   it("sets repro-planned true and false outputs", () => {

@@ -127,9 +127,8 @@ describe("completeJson", () => {
       expect(sentBody.response_format).toBeUndefined();
     });
 
-    it("returns an honest truncated result after two length responses", async () => {
+    it("returns one truncated response so the caller can retry with feedback", async () => {
       const fetch = fakeFetch([
-        jsonResponse(200, fireworksBody("```python\nprint(", { finishReason: "length" })),
         jsonResponse(200, fireworksBody("```python\nprint(", { finishReason: "length" })),
       ]);
 
@@ -145,7 +144,7 @@ describe("completeJson", () => {
         kind: "truncated",
         finishReason: "length",
       });
-      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(fetch).toHaveBeenCalledTimes(1);
     });
   });
 

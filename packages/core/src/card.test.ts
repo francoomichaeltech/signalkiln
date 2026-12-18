@@ -586,6 +586,7 @@ describe("buildEvidenceCard", () => {
           status: "unverified",
           label: null,
           planned: true,
+          attemptsUsed: 3,
           reportedTag: "26.10.1",
         },
       }),
@@ -593,6 +594,7 @@ describe("buildEvidenceCard", () => {
     const plannedEvidence =
       planned.checks.find((check) => check.id === "reproduction")?.evidence[0]?.text ?? "";
     expect(plannedEvidence).toContain("pending");
+    expect(plannedEvidence).toContain("script accepted on attempt 3 of 3");
     expect(plannedEvidence).not.toContain("not attempted");
 
     const notPlanned = buildEvidenceCard(

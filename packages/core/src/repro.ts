@@ -2,7 +2,7 @@ import type { CheckStatus } from "./index.ts";
 
 export const REPRO_SYSTEM_PROMPT = `You write a small Python reproduction script for the bug report.
 The script may use only the project and the Python standard library.
-Keep it at most 60 lines and 4096 characters.
+Keep it at most 80 non-blank, non-comment lines and 4096 characters.
 All file work must happen inside a tempfile.TemporaryDirectory() context. Never read or write paths outside that directory.
 To simulate the filesystem root, home, or another location, monkeypatch the library function that resolves it (for example, the project-root lookup) instead of touching the real path.
 Never call os.chdir("/").
@@ -82,8 +82,15 @@ export function validateReproScript(script: string): ReproValidation {
   if (utf8Bytes > 4096) {
     return { valid: false, reason: "The reproduction script is over 4096 bytes." };
   }
-  if (script.split("\n").length > 60) {
-    return { valid: false, reason: "The reproduction script is over 60 lines." };
+  const codeLines = script.split(/\r?\n/).filter((line) => {
+    const trimmed = line.trim();
+    return trimmed !== "" && !trimmed.startsWith("#");
+  });
+  if (codeLines.length > 80) {
+    return {
+      valid: false,
+      reason: "The reproduction script is over 80 non-blank, non-comment lines.",
+    };
   }
   for (const forbidden of FORBIDDEN_IMPORTS) {
     const importPattern = new RegExp(

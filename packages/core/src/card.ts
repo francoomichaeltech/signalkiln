@@ -119,6 +119,7 @@ export interface ReproductionCheckInput {
   readonly status: CheckStatus;
   readonly label: "verified-repro" | null;
   readonly planned?: boolean | undefined;
+  readonly attemptsUsed?: number | undefined;
   readonly reportedTag?: string | null | undefined;
   readonly headSha?: string | null | undefined;
   readonly reportedLastLine?: string | null | undefined;
@@ -530,7 +531,12 @@ export function buildEvidenceCard(input: BuildEvidenceCardInput): EvidenceCard {
                       ? null
                       : `HEAD last line ${input.reproduction.headLastLine}`,
                     input.reproduction.planned === true
-                      ? "pending"
+                      ? `pending${
+                          input.reproduction.attemptsUsed !== undefined &&
+                          input.reproduction.attemptsUsed > 1
+                            ? `; script accepted on attempt ${input.reproduction.attemptsUsed} of 3`
+                            : ""
+                        }`
                       : input.reproduction.reason === null ||
                           input.reproduction.reason === "pending"
                         ? "not attempted: reproduction was not planned"

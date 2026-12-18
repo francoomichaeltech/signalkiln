@@ -31,6 +31,7 @@ describe("action modes", () => {
         headSha: "7d21b9b",
         script: "print('BUG_PRESENT')",
         rationale: "small reproduction",
+        attemptsUsed: 3,
         servedModel: "deepseek-v4p1-flash-1214-ultrafast",
         costUsd: 0.0031,
       }),
@@ -38,6 +39,7 @@ describe("action modes", () => {
     expect(plan.issueNumber).toBe(3);
     expect(plan.servedModel).toBe("deepseek-v4p1-flash-1214-ultrafast");
     expect(plan.costUsd).toBe(0.0031);
+    expect(plan.attemptsUsed).toBe(3);
     expect(
       reproPlanSchema.safeParse({
         ...plan,
@@ -68,6 +70,7 @@ describe("action modes", () => {
           headSha: "7d21b9b",
           script: "x".repeat(70 * 1024),
           rationale: "",
+          attemptsUsed: 1,
           servedModel: null,
           costUsd: null,
         }),
@@ -139,6 +142,7 @@ describe("action modes", () => {
       headSha: "7d21b9b",
       script: "print('BUG_PRESENT')",
       rationale: "r",
+      attemptsUsed: 1,
       servedModel: null,
       costUsd: null,
     };

@@ -41,7 +41,6 @@ import {
 } from "@signalkiln/core/fixed";
 import type { ReportTagResolution } from "@signalkiln/core/reportTags";
 import { resolveFallbackReportedTag } from "@signalkiln/core/reportTags";
-import { parseReproScriptBlock, validateReproScript } from "@signalkiln/core/repro";
 import {
   asUntrustedData,
   createLlmClient,
@@ -71,7 +70,7 @@ import {
   reproResultSchema,
 } from "./modes.ts";
 import { createRepoSearch, type RepoSearch } from "./repoSearch.ts";
-import { createReproScriptRequest, REPRO_SCRIPT_MAX_TOKENS } from "./reproRequest.ts";
+import { generateReproScript, MAX_REPRO_SCRIPT_ATTEMPTS } from "./reproRequest.ts";
 
 export interface TrustedIssueRecord {
   readonly number: number;
@@ -191,8 +190,6 @@ function extractionSummary(extraction: {
 }): { readonly servedModel: string | null; readonly costUsd: number | null } {
   return { servedModel: extraction.model ?? null, costUsd: extraction.usage?.costUsd ?? null };
 }
-
-export { createReproScriptRequest, REPRO_SCRIPT_MAX_TOKENS };
 
 async function runClaimsCheck(
   client: LlmClient,
@@ -742,6 +739,7 @@ export async function run(input: TrustedRunInput): Promise<TrustedRunResult> {
         readonly status: "verified" | "failed" | "unverified";
         readonly label: "verified-repro" | null;
         readonly planned?: boolean;
+        readonly attemptsUsed?: number;
         readonly reportedTag?: string | null;
         readonly headSha?: string | null;
         readonly reportedLastLine?: string | null;
@@ -798,82 +796,58 @@ export async function run(input: TrustedRunInput): Promise<TrustedRunResult> {
           costUsd: null,
         };
       } else {
-        const extraction = await llmClient.completeText(createReproScriptRequest(compactedReport));
-        if (!extraction.ok) {
+        const generation = await generateReproScript(llmClient, compactedReport);
+        if (!generation.ok) {
           reproductionInput = {
             ran: false,
             reason:
-              `not attempted: the model declined or could not produce a reproduction script ` +
-              `(${extraction.kind}: ${extraction.message})`,
+              generation.attemptsUsed === MAX_REPRO_SCRIPT_ATTEMPTS
+                ? `not attempted: no valid script after ${MAX_REPRO_SCRIPT_ATTEMPTS} attempts (${generation.reason})`
+                : `not attempted: the model declined or could not produce a reproduction script (${generation.reason})`,
             status: "unverified",
             label: null,
             planned: false,
+            attemptsUsed: generation.attemptsUsed,
             reportedTag: fixed.reportedTag,
-            servedModel: extraction.model ?? null,
-            costUsd: extraction.usage?.costUsd ?? null,
+            servedModel: generation.servedModel,
+            costUsd: generation.costUsd,
           };
         } else {
-          const parsed = parseReproScriptBlock(extraction.content);
-          if (!parsed.ok) {
-            reproductionInput = {
-              ran: false,
-              reason: `not attempted: the model output was rejected (${parsed.reason})`,
-              status: "unverified",
-              label: null,
-              planned: false,
+          const execFileAsync = promisify(execFile);
+          const head = await execFileAsync("git", ["rev-parse", "HEAD"], {
+            cwd: repoDir,
+            timeout: 30_000,
+          });
+          const headSha = head.stdout.trim();
+          const planDir = join(process.env.RUNNER_TEMP, "signalkiln");
+          await mkdir(planDir, { recursive: true });
+          await writeFile(
+            join(planDir, "repro-plan.json"),
+            JSON.stringify({
+              issueNumber: input.issueNumber,
               reportedTag: fixed.reportedTag,
-              servedModel: extraction.model,
-              costUsd: extraction.usage.costUsd,
-            };
-          } else {
-            const validation = validateReproScript(parsed.script);
-            if (!validation.valid) {
-              reproductionInput = {
-                ran: false,
-                reason: `not attempted: the proposed script was rejected (${validation.reason})`,
-                status: "unverified",
-                label: null,
-                planned: false,
-                reportedTag: fixed.reportedTag,
-                servedModel: extraction.model,
-                costUsd: extraction.usage.costUsd,
-              };
-            } else {
-              const execFileAsync = promisify(execFile);
-              const head = await execFileAsync("git", ["rev-parse", "HEAD"], {
-                cwd: repoDir,
-                timeout: 30_000,
-              });
-              const headSha = head.stdout.trim();
-              const planDir = join(process.env.RUNNER_TEMP, "signalkiln");
-              await mkdir(planDir, { recursive: true });
-              await writeFile(
-                join(planDir, "repro-plan.json"),
-                JSON.stringify({
-                  issueNumber: input.issueNumber,
-                  reportedTag: fixed.reportedTag,
-                  headSha,
-                  script: parsed.script,
-                  rationale: "",
-                  servedModel: extraction.model,
-                  costUsd: extraction.usage.costUsd,
-                }),
-                "utf8",
-              );
-              reproPlanned = true;
-              reproductionInput = {
-                ran: false,
-                reason: "pending",
-                status: "unverified",
-                label: null,
-                planned: true,
-                reportedTag: fixed.reportedTag,
-                headSha,
-                servedModel: extraction.model,
-                costUsd: extraction.usage.costUsd,
-              };
-            }
-          }
+              headSha,
+              script: generation.script,
+              rationale: "",
+              attemptsUsed: generation.attemptsUsed,
+              servedModel: generation.servedModel,
+              costUsd: generation.costUsd,
+            }),
+            "utf8",
+          );
+          reproPlanned = true;
+          reproductionInput = {
+            ran: false,
+            reason: "pending",
+            status: "unverified",
+            label: null,
+            planned: true,
+            attemptsUsed: generation.attemptsUsed,
+            reportedTag: fixed.reportedTag,
+            headSha,
+            servedModel: generation.servedModel,
+            costUsd: generation.costUsd,
+          };
         }
       }
     } catch (error) {
@@ -934,11 +908,13 @@ export function setReproPlannedOutput(
 
 export function formatFinalizeReproRow(plan: ReproPlan, result: ReproLaneResult): string {
   const attribution = renderModelAndCost(plan.servedModel, plan.costUsd);
+  const acceptedAttempt =
+    plan.attemptsUsed > 1 ? `; script accepted on attempt ${plan.attemptsUsed} of 3` : "";
   return (
     `| Reproduction | ${result.status === "verified" ? "Verified" : "Unverified"} | ` +
     `reported tag ${result.reportedTag}; HEAD ${result.headSha.slice(0, 7)}; ` +
     `reported last line ${result.reported.lastLine ?? "none"}; ` +
-    `HEAD last line ${result.head.lastLine ?? "none"}; ${result.reason} | ` +
+    `HEAD last line ${result.head.lastLine ?? "none"}; ${result.reason}${acceptedAttempt} | ` +
     `${attribution.model} | ${attribution.cost} |`
   );
 }

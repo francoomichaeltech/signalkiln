@@ -457,117 +457,90 @@ export function createLlmClient(options: LlmClientOptions): LlmClient {
         "content-type": "application/json",
       };
 
-      let attempt = 1;
-      for (;;) {
-        const startedAt = performance.now();
-        let response: FireworksFetchResponse;
-        try {
-          response = await fetchImpl(url, { method: "POST", headers, body });
-        } catch (error) {
-          if (attempt >= MAX_ATTEMPTS) {
-            const causeCode = causeCodeOf(error);
-            return errorResult(
-              "unavailable",
-              `Could not reach the model provider${causeCode === null ? "" : ` (cause ${causeCode})`}: ` +
-                `${messageOf(error)}. Retried once and failed again; try again later.`,
-            );
-          }
-          await sleep(retryDelayMs);
-          attempt += 1;
-          continue;
-        }
-        const latencyMs = Math.round(performance.now() - startedAt);
+      const startedAt = performance.now();
+      let response: FireworksFetchResponse;
+      try {
+        response = await fetchImpl(url, { method: "POST", headers, body });
+      } catch (error) {
+        const causeCode = causeCodeOf(error);
+        return errorResult(
+          "unavailable",
+          `Could not reach the model provider${causeCode === null ? "" : ` (cause ${causeCode})`}: ` +
+            `${messageOf(error)}. Try again later.`,
+        );
+      }
+      const latencyMs = Math.round(performance.now() - startedAt);
 
-        if (response.status === 401 || response.status === 403) {
-          return errorResult(
-            "auth",
-            `The model provider rejected the request as unauthorized (HTTP ${response.status}). ` +
-              "Check the API key and try again.",
-          );
-        }
-        if (response.status === 429 || response.status >= 500) {
-          if (attempt >= MAX_ATTEMPTS) {
-            return errorResult(
-              "unavailable",
-              `The model provider was unavailable (HTTP ${response.status}). Retried once and ` +
-                "failed again; try again later.",
-            );
-          }
-          await sleep(retryDelayMs);
-          attempt += 1;
-          continue;
-        }
-        if (response.status < 200 || response.status >= 300) {
-          throw new Error(
-            `The model provider returned an unexpected HTTP status ${response.status}. Check the ` +
-              "text completion request and try again.",
-          );
-        }
+      if (response.status === 401 || response.status === 403) {
+        return errorResult(
+          "auth",
+          `The model provider rejected the request as unauthorized (HTTP ${response.status}). ` +
+            "Check the API key and try again.",
+        );
+      }
+      if (response.status === 429 || response.status >= 500) {
+        return errorResult(
+          "unavailable",
+          `The model provider was unavailable (HTTP ${response.status}). Try again later.`,
+        );
+      }
+      if (response.status < 200 || response.status >= 300) {
+        throw new Error(
+          `The model provider returned an unexpected HTTP status ${response.status}. Check the ` +
+            "text completion request and try again.",
+        );
+      }
 
-        let rawBody: unknown;
-        try {
-          rawBody = await response.json();
-        } catch (error) {
-          throw new Error(
-            `The model provider returned a body that is not JSON: ${messageOf(error)}. Please ` +
-              "report this as a SignalKiln bug.",
-          );
-        }
-        const envelopeResult = apiResponseSchema.safeParse(rawBody);
-        if (!envelopeResult.success) {
-          throw new Error(
-            `The model provider returned a response SignalKiln could not parse: ${envelopeResult.error.message}. ` +
-              "Please report this as a SignalKiln bug.",
-          );
-        }
-        const envelope = envelopeResult.data;
-        const choice = envelope.choices.at(0);
-        if (choice === undefined) {
-          throw new Error(
-            "The model provider returned no choice in the response. Please report this as a SignalKiln bug.",
-          );
-        }
-        if (choice.finish_reason === "length") {
-          if (attempt >= MAX_ATTEMPTS) {
-            return errorResult(
-              "truncated",
-              'The model hit the token limit twice before finishing (finish_reason "length"). Increase maxTokens or simplify the request.',
-              {
-                model: envelope.model,
-                finishReason: choice.finish_reason,
-                usage: usageFrom(envelope),
-              },
-            );
-          }
-          await sleep(retryDelayMs);
-          attempt += 1;
-          continue;
-        }
-        const content = choice.message.content;
-        if (content === null) {
-          if (attempt >= MAX_ATTEMPTS) {
-            return errorResult(
-              "invalid_output",
-              "The model output was empty after two attempts. Adjust the prompt.",
-              {
-                model: envelope.model,
-                finishReason: choice.finish_reason,
-                usage: usageFrom(envelope),
-              },
-            );
-          }
-          attempt += 1;
-          continue;
-        }
-        return {
-          ok: true,
-          content,
+      let rawBody: unknown;
+      try {
+        rawBody = await response.json();
+      } catch (error) {
+        throw new Error(
+          `The model provider returned a body that is not JSON: ${messageOf(error)}. Please ` +
+            "report this as a SignalKiln bug.",
+        );
+      }
+      const envelopeResult = apiResponseSchema.safeParse(rawBody);
+      if (!envelopeResult.success) {
+        throw new Error(
+          `The model provider returned a response SignalKiln could not parse: ${envelopeResult.error.message}. ` +
+            "Please report this as a SignalKiln bug.",
+        );
+      }
+      const envelope = envelopeResult.data;
+      const choice = envelope.choices.at(0);
+      if (choice === undefined) {
+        throw new Error(
+          "The model provider returned no choice in the response. Please report this as a SignalKiln bug.",
+        );
+      }
+      if (choice.finish_reason === "length") {
+        return errorResult(
+          "truncated",
+          'The model hit the token limit before finishing (finish_reason "length"). Increase maxTokens or simplify the request.',
+          {
+            model: envelope.model,
+            finishReason: choice.finish_reason,
+            usage: usageFrom(envelope),
+          },
+        );
+      }
+      const content = choice.message.content;
+      if (content === null) {
+        return errorResult("invalid_output", "The model output was empty. Adjust the prompt.", {
           model: envelope.model,
           finishReason: choice.finish_reason,
           usage: usageFrom(envelope),
-          latencyMs,
-        };
+        });
       }
+      return {
+        ok: true,
+        content,
+        model: envelope.model,
+        finishReason: choice.finish_reason,
+        usage: usageFrom(envelope),
+        latencyMs,
+      };
     },
   };
 }

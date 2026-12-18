@@ -159,6 +159,17 @@ print("BUG_PRESENT")`;
     expect(validateReproScript("x = 1\n".repeat(500)).valid).toBe(false);
   });
 
+  it("counts only non-blank, non-comment lines toward the 80-line limit", () => {
+    const script = Array.from({ length: 80 }, () => "value = 1\n\n# note").join("\n");
+    expect(validateReproScript(script).valid).toBe(true);
+
+    const overLimit = `${script}\nvalue = 2`;
+    expect(validateReproScript(overLimit)).toMatchObject({
+      valid: false,
+      reason: "The reproduction script is over 80 non-blank, non-comment lines.",
+    });
+  });
+
   it("accepts a small standard-library script", () => {
     expect(validateReproScript("print('BUG_ABSENT')").valid).toBe(true);
   });
