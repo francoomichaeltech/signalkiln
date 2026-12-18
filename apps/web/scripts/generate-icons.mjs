@@ -1,6 +1,6 @@
 // Generates the PNG favicons at build time: the mark alone in #171717 on a
-// transparent background, at 32px and 180px. Pure Node: a small PNG encoder
-// on top of zlib, no image library.
+// transparent background, at 32px and 180px, from the same proportions as the
+// header mark. Pure Node: a small PNG encoder on top of zlib, no image library.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -59,33 +59,38 @@ function encodePng(width, height, pixels) {
   ]);
 }
 
-// The mark in a 32-unit design space: three bars, 4 units wide and 2 apart,
-// heights 9, 18 and 13 on the baseline y=25, skewed -12 degrees.
+// The mark in its design units: three bars, 4 wide and 2 apart, heights 9,
+// 18 and 13 on the baseline y=18, skewed -12 degrees. The bounding box is
+// 19 wide (the tallest bar's top edge reaches x=18.76) by 18 tall.
 const TAN_12 = Math.tan((12 * Math.PI) / 180);
 const BARS = [
-  { x: 8, height: 9 },
-  { x: 14, height: 18 },
-  { x: 20, height: 13 },
+  { x: 0, height: 9 },
+  { x: 6, height: 18 },
+  { x: 12, height: 13 },
 ];
-const BASELINE = 25;
+const BAR_WIDTH = 4;
+const BASELINE = 18;
+const DESIGN_WIDTH = 19;
+const DESIGN_HEIGHT = 18;
 
-/** Draws the mark at the given pixel size in #171717 on transparent. */
+/** Draws the mark at the given pixel size in #171717 on transparent, centred. */
 function drawMark(size) {
-  const scale = size / 32;
+  const scale = (size * 0.8) / DESIGN_WIDTH;
+  const offsetX = (size - DESIGN_WIDTH * scale) / 2;
+  const offsetY = (size - DESIGN_HEIGHT * scale) / 2;
   const pixels = Buffer.alloc(size * size * 4);
-  for (const bar of BARS) {
-    const topY = BASELINE - bar.height;
-    for (let unitY = topY; unitY < BASELINE; unitY += 1 / scale) {
-      const y = Math.floor(unitY * scale);
-      if (y < 0 || y >= size) {
+  for (let y = 0; y < size; y += 1) {
+    const unitY = (y + 0.5 - offsetY) / scale;
+    for (const bar of BARS) {
+      if (unitY < BASELINE - bar.height || unitY >= BASELINE) {
         continue;
       }
       // A -12 degree skew shifts each row right by (baseline - y) * tan(12).
-      const shift = (BASELINE - unitY) * TAN_12 * scale;
-      const startX = Math.floor((bar.x + shift) * scale);
-      const endX = Math.ceil((bar.x + 4 + shift) * scale);
-      for (let x = startX; x < endX && x < size; x += 1) {
-        if (x < 0) {
+      const shift = (BASELINE - unitY) * TAN_12;
+      const startX = offsetX + (bar.x + shift) * scale;
+      const endX = offsetX + (bar.x + BAR_WIDTH + shift) * scale;
+      for (let x = 0; x < size; x += 1) {
+        if (x + 0.5 < startX || x + 0.5 >= endX) {
           continue;
         }
         const offset = (y * size + x) * 4;

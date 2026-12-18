@@ -15,15 +15,16 @@ const BAR_COLOR = "#ededed";
 
 /** The mark: three bars, 4 wide, 2 apart, heights 9, 18 and 13, skewed -12 degrees. */
 function OgMark() {
+  const scale = 44 / 18;
   const bar = (height: number): React.CSSProperties => ({
-    width: 20,
-    height: (height * 20) / 9,
-    marginRight: 10,
+    width: 4 * scale,
+    height: height * scale,
+    marginRight: 2 * scale,
     background: BAR_COLOR,
     transform: "skewX(-12deg)",
   });
   return (
-    <div style={{ display: "flex", alignItems: "flex-end", height: 40 }}>
+    <div style={{ display: "flex", alignItems: "flex-end", height: 44 }}>
       <div style={bar(9)} />
       <div style={bar(18)} />
       <div style={bar(13)} />

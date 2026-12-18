@@ -12,7 +12,7 @@ export default function Footer() {
       <div className={styles.columns}>
         <div>
           <SiteLink className={styles.brand} href="/">
-            <Mark height={20} />
+            <Mark height={26} />
             SignalKiln
           </SiteLink>
           <p className={styles.about}>

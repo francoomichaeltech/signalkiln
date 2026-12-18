@@ -13,9 +13,12 @@ describe("Mark", () => {
     expect(markup).not.toContain("url(#");
   });
 
-  it("scales to the requested height", () => {
-    const markup = renderToStaticMarkup(createElement(Mark, { height: 20 }));
-    expect(markup).toContain('height="20"');
-    expect(markup).toContain('width="20"');
+  it("defaults to 22px tall and scales width with the proportions", () => {
+    const defaultMarkup = renderToStaticMarkup(createElement(Mark, {}));
+    expect(defaultMarkup).toContain('height="22"');
+    expect(defaultMarkup).toContain('width="23.22"');
+    const scaled = renderToStaticMarkup(createElement(Mark, { height: 26 }));
+    expect(scaled).toContain('height="26"');
+    expect(scaled).toContain('width="27.44"');
   });
 });

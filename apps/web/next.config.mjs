@@ -13,6 +13,8 @@ const nextConfig = {
   // Turbopack and file tracing must agree on the workspace root, or the Vercel build cannot find next.
   outputFileTracingRoot: workspaceRoot,
   turbopack: { root: workspaceRoot },
+  // No development indicator badge in screenshots or recordings.
+  devIndicators: false,
 };
 
 export default nextConfig;

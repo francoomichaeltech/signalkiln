@@ -50,7 +50,7 @@ export default function Header() {
     <header className={styles.header} data-scrolled={scrolled ? "true" : "false"}>
       <div className={styles.inner}>
         <SiteLink className={styles.brand} href="/">
-          <Mark height={18} />
+          <Mark height={22} />
           SignalKiln
         </SiteLink>
         <nav className={styles.links} aria-label="Main">

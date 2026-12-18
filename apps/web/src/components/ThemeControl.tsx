@@ -18,7 +18,7 @@ const OPTIONS: ReadonlyArray<{ readonly value: ThemePreference; readonly label: 
 function ThemeIcon({ value }: { readonly value: ThemePreference }) {
   if (value === "light") {
     return (
-      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
         <circle cx="8" cy="8" r="3" fill="none" stroke="currentColor" strokeWidth="1.5" />
         <path
           d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M12.6 3.4l-1 1M4.4 11.6l-1 1"
@@ -31,7 +31,7 @@ function ThemeIcon({ value }: { readonly value: ThemePreference }) {
   }
   if (value === "dark") {
     return (
-      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
         <path
           d="M13.5 9.6A5.8 5.8 0 016.4 2.5a5.8 5.8 0 107.1 7.1z"
           fill="none"
@@ -43,7 +43,7 @@ function ThemeIcon({ value }: { readonly value: ThemePreference }) {
     );
   }
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
       <rect
         x="2"
         y="3"
