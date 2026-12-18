@@ -65928,6 +65928,7 @@ __export(trusted_exports, {
   REPRO_SCRIPT_MAX_TOKENS: () => REPRO_SCRIPT_MAX_TOKENS,
   createModelBudget: () => createModelBudget,
   createReproScriptRequest: () => createReproScriptRequest,
+  formatFinalizeReproRow: () => formatFinalizeReproRow,
   isPythonProject: () => isPythonProject,
   main: () => main,
   resolveTrustedReportedTag: () => resolveTrustedReportedTag,
@@ -68060,7 +68061,7 @@ var reproPlanSchema = external_exports.object({
   headSha: external_exports.string().regex(/^[0-9a-f]{7,40}$/),
   script: external_exports.string().min(1).max(4096),
   rationale: external_exports.string().max(500),
-  servedModel: external_exports.string().nullable(),
+  servedModel: external_exports.string().max(200).nullable(),
   costUsd: external_exports.number().nonnegative().nullable()
 });
 var reproResultSchema = external_exports.object({
@@ -69376,6 +69377,10 @@ ${input2.body ?? ""}`;
 function setReproPlannedOutput(setOutput2, planned) {
   setOutput2("repro-planned", planned ? "true" : "false");
 }
+function formatFinalizeReproRow(plan, result) {
+  const attribution = renderModelAndCost(plan.servedModel, plan.costUsd);
+  return `| Reproduction | ${result.status === "verified" ? "Verified" : "Unverified"} | reported tag ${result.reportedTag}; HEAD ${result.headSha.slice(0, 7)}; reported last line ${result.reported.lastLine ?? "none"}; HEAD last line ${result.head.lastLine ?? "none"}; ${result.reason} | ${attribution.model} | ${attribution.cost} |`;
+}
 async function dispatchSecretlessMode(mode, githubToken) {
   if (mode === "reproduce") {
     const runnerTemp = process.env.RUNNER_TEMP;
@@ -69546,7 +69551,7 @@ async function dispatchFinalizeMode(githubToken) {
   if (owner === void 0 || repo === void 0) throw new Error("Could not parse repository.");
   const octokit = github.getOctokit(githubToken);
   const client = octokit.rest;
-  const row = `| Reproduction | ${result.status === "verified" ? "Verified" : "Unverified"} | reported tag ${result.reportedTag}; HEAD ${result.headSha.slice(0, 7)}; reported last line ${result.reported.lastLine ?? "none"}; HEAD last line ${result.head.lastLine ?? "none"}; ${result.reason} | none | cost not reported |`;
+  const row = formatFinalizeReproRow(plan, result);
   await replaceCardRow(client, {
     owner,
     repo,
@@ -69648,6 +69653,7 @@ if (typeof require !== "undefined" && require.main === module) {
   REPRO_SCRIPT_MAX_TOKENS,
   createModelBudget,
   createReproScriptRequest,
+  formatFinalizeReproRow,
   isPythonProject,
   main,
   resolveTrustedReportedTag,

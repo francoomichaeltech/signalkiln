@@ -31,11 +31,19 @@ describe("action modes", () => {
         headSha: "7d21b9b",
         script: "print('BUG_PRESENT')",
         rationale: "small reproduction",
-        servedModel: "glm-5p3",
-        costUsd: 0.01,
+        servedModel: "deepseek-v4p1-flash-1214-ultrafast",
+        costUsd: 0.0031,
       }),
     );
     expect(plan.issueNumber).toBe(3);
+    expect(plan.servedModel).toBe("deepseek-v4p1-flash-1214-ultrafast");
+    expect(plan.costUsd).toBe(0.0031);
+    expect(
+      reproPlanSchema.safeParse({
+        ...plan,
+        servedModel: "m".repeat(201),
+      }).success,
+    ).toBe(false);
     expect(
       reproResultSchema.safeParse({
         issueNumber: 3,

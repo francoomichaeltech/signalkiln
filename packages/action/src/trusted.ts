@@ -11,7 +11,7 @@ import {
   type DuplicateCheckInput,
   type FixedCheckInput,
 } from "@signalkiln/core/card";
-import { renderCardMarkdown } from "@signalkiln/core/cardMarkdown";
+import { renderCardMarkdown, renderModelAndCost } from "@signalkiln/core/cardMarkdown";
 import {
   CLAIMS_SYSTEM_PROMPT,
   type Claim,
@@ -65,6 +65,8 @@ import {
   ACTION_MODE_MAX_BYTES,
   modeSchema,
   parseJsonArtifact,
+  type ReproLaneResult,
+  type ReproPlan,
   reproPlanSchema,
   reproResultSchema,
 } from "./modes.ts";
@@ -930,6 +932,17 @@ export function setReproPlannedOutput(
   setOutput("repro-planned", planned ? "true" : "false");
 }
 
+export function formatFinalizeReproRow(plan: ReproPlan, result: ReproLaneResult): string {
+  const attribution = renderModelAndCost(plan.servedModel, plan.costUsd);
+  return (
+    `| Reproduction | ${result.status === "verified" ? "Verified" : "Unverified"} | ` +
+    `reported tag ${result.reportedTag}; HEAD ${result.headSha.slice(0, 7)}; ` +
+    `reported last line ${result.reported.lastLine ?? "none"}; ` +
+    `HEAD last line ${result.head.lastLine ?? "none"}; ${result.reason} | ` +
+    `${attribution.model} | ${attribution.cost} |`
+  );
+}
+
 async function dispatchSecretlessMode(
   mode: "reproduce" | "integrity" | "integrity-report",
   githubToken: string,
@@ -1117,11 +1130,7 @@ async function dispatchFinalizeMode(githubToken: string): Promise<void> {
   if (owner === undefined || repo === undefined) throw new Error("Could not parse repository.");
   const octokit = github.getOctokit(githubToken);
   const client = octokit.rest as unknown as GitHubIssueClient;
-  const row =
-    `| Reproduction | ${result.status === "verified" ? "Verified" : "Unverified"} | ` +
-    `reported tag ${result.reportedTag}; HEAD ${result.headSha.slice(0, 7)}; ` +
-    `reported last line ${result.reported.lastLine ?? "none"}; ` +
-    `HEAD last line ${result.head.lastLine ?? "none"}; ${result.reason} | none | cost not reported |`;
+  const row = formatFinalizeReproRow(plan, result);
   await replaceCardRow(client, {
     owner,
     repo,

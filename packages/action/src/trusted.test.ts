@@ -11,6 +11,7 @@ import type { GitHubIssueClient } from "./github/card.ts";
 import { createReproScriptRequest, REPRO_SCRIPT_MAX_TOKENS } from "./reproRequest.ts";
 import {
   createModelBudget,
+  formatFinalizeReproRow,
   isPythonProject,
   resolveTrustedReportedTag,
   run,
@@ -46,6 +47,32 @@ function throwingLlm(): LlmClient {
 }
 
 describe("trusted run", () => {
+  it("keeps the script model and cost from the plan in the finalized row", () => {
+    const row = formatFinalizeReproRow(
+      {
+        issueNumber: 4,
+        reportedTag: "26.10.1",
+        headSha: "7d21b9b",
+        script: "print('BUG_PRESENT')",
+        rationale: "",
+        servedModel: "deepseek-v4p1-flash-1214-ultrafast",
+        costUsd: 0.0031,
+      },
+      {
+        issueNumber: 4,
+        headSha: "7d21b9b",
+        reportedTag: "26.10.1",
+        reported: { exitCode: 0, lastLine: "BUG_PRESENT", markerCount: 1 },
+        head: { exitCode: 0, lastLine: "BUG_ABSENT", markerCount: 1 },
+        status: "verified",
+        reason: "reproduces on 26.10.1, not on HEAD",
+        label: "verified-repro",
+      },
+    );
+
+    expect(row).toContain("| `deepseek-v4p1-flash-1214-ultrafast` | $0.0031 |");
+  });
+
   it("sets repro-planned true and false outputs", () => {
     const trueValues = new Map<string, string>();
     setReproPlannedOutput((name, value) => trueValues.set(name, value), true);

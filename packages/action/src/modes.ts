@@ -26,7 +26,7 @@ export const reproPlanSchema = z.object({
   headSha: z.string().regex(/^[0-9a-f]{7,40}$/),
   script: z.string().min(1).max(4096),
   rationale: z.string().max(500),
-  servedModel: z.string().nullable(),
+  servedModel: z.string().max(200).nullable(),
   costUsd: z.number().nonnegative().nullable(),
 });
 export type ReproPlan = z.output<typeof reproPlanSchema>;
