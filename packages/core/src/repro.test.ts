@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  appendReportedInput,
   decideReproStatus,
   markerCount,
   parseReproScriptBlock,
+  REPORTED_INPUT_DELIMITER,
   validateReproScript,
 } from "./repro.ts";
 
@@ -182,6 +184,90 @@ print("BUG_PRESENT")`;
     ]) {
       expect(validateReproScript(catcher).valid).toBe(false);
     }
+  });
+
+  describe("reported input enforcement", () => {
+    const REPORTED_INPUT = `if True:
+    if True:
+        value = (
+            alpha
+            | (
+                # Blablablablablablablablablablablabl
+                # blablablablablablablablabla - (
+                beta - (gamma | delta)
+            )
+        )`;
+
+    function embed(input: string): string {
+      return [
+        "import black",
+        "",
+        'reported_input = """',
+        input,
+        '"""',
+        "",
+        "formatted = black.format_str(reported_input, mode=black.Mode(line_length=88))",
+        'print("BUG_PRESENT" if any(len(line) > 88 for line in formatted.splitlines()) else "BUG_ABSENT")',
+      ].join("\n");
+    }
+
+    it("accepts a script that embeds the reported input", () => {
+      expect(validateReproScript(embed(REPORTED_INPUT), REPORTED_INPUT)).toEqual({
+        valid: true,
+        reason: null,
+      });
+    });
+
+    it("accepts an embedded input with CRLF line endings and trailing spaces", () => {
+      const crlf = REPORTED_INPUT.split("\n")
+        .map((line) => `${line}   `)
+        .join("\r\n");
+      expect(validateReproScript(embed(crlf), REPORTED_INPUT)).toEqual({
+        valid: true,
+        reason: null,
+      });
+    });
+
+    it("rejects a script that drops the reported input's comment lines", () => {
+      const withoutComments = REPORTED_INPUT.split("\n")
+        .filter((line) => !line.trim().startsWith("#"))
+        .join("\n");
+      expect(validateReproScript(embed(withoutComments), REPORTED_INPUT)).toEqual({
+        valid: false,
+        reason: "the script does not contain the reported input verbatim",
+      });
+    });
+
+    it("does not count the embedded input toward the 80-line limit", () => {
+      const hundredLines = Array.from({ length: 100 }, (_, index) => `value_${index} = 1`).join(
+        "\n",
+      );
+      expect(validateReproScript(embed(hundredLines), hundredLines).valid).toBe(true);
+
+      const eightyOneOwnLines = [
+        ...Array.from({ length: 81 }, (_, index) => `own_${index} = 1`),
+        ...embed(REPORTED_INPUT).split("\n"),
+      ].join("\n");
+      expect(validateReproScript(eightyOneOwnLines, REPORTED_INPUT)).toMatchObject({
+        valid: false,
+        reason: "The reproduction script is over 80 non-blank, non-comment lines.",
+      });
+    });
+
+    it("does not count the embedded input toward the 4096-byte limit", () => {
+      const longLine = "a".repeat(3900);
+      const script = `import black\n\nreported_input = """${longLine}"""\n\nprint("BUG_ABSENT")`;
+      expect(validateReproScript(script, longLine).valid).toBe(true);
+    });
+  });
+
+  describe("appendReportedInput", () => {
+    it("wraps the input in a delimited block and strips delimiter text inside it", () => {
+      const user = appendReportedInput("bug report", `value = 1\n${REPORTED_INPUT_DELIMITER}`);
+      expect(user).toContain("bug report");
+      expect(user).toContain("Begin reported input.");
+      expect(user.split(REPORTED_INPUT_DELIMITER).length).toBe(5);
+    });
   });
 
   it("requires exactly one marker", () => {

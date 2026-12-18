@@ -33,6 +33,11 @@ import {
   verifyDuplicateProposal,
 } from "@signalkiln/core/dupes";
 import { sharedFixContentWords, verifyFixProposal } from "@signalkiln/core/fixed";
+import {
+  extractReportedInput,
+  REPORTED_INPUT_MAX_CHARACTERS,
+  type ReportedInput,
+} from "@signalkiln/core/reportedInput";
 import type { ReportTagResolution } from "@signalkiln/core/reportTags";
 import { resolveFallbackReportedTag } from "@signalkiln/core/reportTags";
 import {
@@ -176,6 +181,20 @@ function isBot(issue: TrustedIssueRecord | undefined): boolean {
     return true;
   }
   return issue?.user?.login?.endsWith("[bot]") === true;
+}
+
+/**
+ * The card note for a reported code block over the cap: no verbatim
+ * requirement is enforced, and the card says so.
+ */
+export function reportedInputNoteOf(reportedInput: ReportedInput): string | null {
+  if (reportedInput.kind !== "too_long") {
+    return null;
+  }
+  return (
+    `the reported code block is ${reportedInput.characters} characters, over the ` +
+    `${REPORTED_INPUT_MAX_CHARACTERS} character cap, so embedding it verbatim was not required`
+  );
 }
 
 function extractionSummary(extraction: {
@@ -658,6 +677,7 @@ export async function run(input: TrustedRunInput): Promise<TrustedRunResult> {
   const title = input.title ?? "";
   const report = `${title}\n${input.body ?? ""}`;
   const compactedReport = compactReport(input.body ?? "", title);
+  const reportedInput = extractReportedInput(input.body ?? "");
   const repoDir = input.repoDir ?? process.cwd();
   let llmClient: LlmClient;
   if (input.llmClient !== undefined) {
@@ -737,6 +757,7 @@ export async function run(input: TrustedRunInput): Promise<TrustedRunResult> {
         readonly headSha?: string | null;
         readonly reportedLastLine?: string | null;
         readonly headLastLine?: string | null;
+        readonly reportedInputNote?: string | null;
         readonly servedModel?: string | null;
         readonly costUsd?: number | null;
       }
@@ -789,7 +810,12 @@ export async function run(input: TrustedRunInput): Promise<TrustedRunResult> {
           costUsd: null,
         };
       } else {
-        const generation = await generateReproScript(llmClient, compactedReport);
+        const generation = await generateReproScript(
+          llmClient,
+          compactedReport,
+          reportedInput.kind === "code" ? reportedInput.text : null,
+        );
+        const reportedInputNote = reportedInputNoteOf(reportedInput);
         if (!generation.ok) {
           reproductionInput = {
             ran: false,
@@ -802,6 +828,7 @@ export async function run(input: TrustedRunInput): Promise<TrustedRunResult> {
             planned: false,
             attemptsUsed: generation.attemptsUsed,
             reportedTag: fixed.reportedTag,
+            reportedInputNote,
             servedModel: generation.servedModel,
             costUsd: generation.costUsd,
           };
@@ -825,6 +852,7 @@ export async function run(input: TrustedRunInput): Promise<TrustedRunResult> {
               attemptsUsed: generation.attemptsUsed,
               servedModel: generation.servedModel,
               costUsd: generation.costUsd,
+              ...(reportedInputNote === null ? {} : { reportedInputNote }),
             }),
             "utf8",
           );
@@ -838,6 +866,7 @@ export async function run(input: TrustedRunInput): Promise<TrustedRunResult> {
             attemptsUsed: generation.attemptsUsed,
             reportedTag: fixed.reportedTag,
             headSha,
+            reportedInputNote,
             servedModel: generation.servedModel,
             costUsd: generation.costUsd,
           };
@@ -903,11 +932,15 @@ export function formatFinalizeReproRow(plan: ReproPlan, result: ReproLaneResult)
   const attribution = renderModelAndCost(plan.servedModel, plan.costUsd);
   const acceptedAttempt =
     plan.attemptsUsed > 1 ? `; script accepted on attempt ${plan.attemptsUsed} of 3` : "";
+  const inputNote =
+    plan.reportedInputNote === undefined || plan.reportedInputNote === null
+      ? ""
+      : `; ${plan.reportedInputNote}`;
   return (
     `| Reproduction | ${result.status === "verified" ? "Verified" : "Unverified"} | ` +
     `reported tag ${result.reportedTag}; HEAD ${result.headSha.slice(0, 7)}; ` +
     `reported last line ${result.reported.lastLine ?? "none"}; ` +
-    `HEAD last line ${result.head.lastLine ?? "none"}; ${result.reason}${acceptedAttempt} | ` +
+    `HEAD last line ${result.head.lastLine ?? "none"}; ${result.reason}${acceptedAttempt}${inputNote} | ` +
     `${attribution.model} | ${attribution.cost} |`
   );
 }

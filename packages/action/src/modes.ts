@@ -20,15 +20,22 @@ export const modeSchema = z.enum([
 ]);
 export type ActionMode = z.output<typeof modeSchema>;
 
+// The validator bounds the script's own lines at 4096 bytes; an embedded
+// reported input can add up to 4,000 characters, at most 4 UTF-8 bytes each.
+const REPRO_PLAN_SCRIPT_MAX_CHARACTERS = 4096 + 4000 * 4 + 904;
+
 export const reproPlanSchema = z.object({
   issueNumber: z.number().int().positive(),
   reportedTag: z.string().min(1).max(200),
   headSha: z.string().regex(/^[0-9a-f]{7,40}$/),
-  script: z.string().min(1).max(4096),
+  script: z.string().min(1).max(REPRO_PLAN_SCRIPT_MAX_CHARACTERS),
   rationale: z.string().max(500),
   attemptsUsed: z.number().int().min(1).max(3),
   servedModel: z.string().max(200).nullable(),
   costUsd: z.number().nonnegative().nullable(),
+  /** Present when the reported code block was over the cap, so no verbatim
+   * embedding was required; the finalized row repeats it. */
+  reportedInputNote: z.string().max(500).nullable().optional(),
 });
 export type ReproPlan = z.output<typeof reproPlanSchema>;
 

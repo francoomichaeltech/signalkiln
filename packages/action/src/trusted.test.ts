@@ -75,6 +75,36 @@ describe("trusted run", () => {
     expect(row).toContain("script accepted on attempt 3 of 3");
   });
 
+  it("keeps the reported input note in the finalized row", () => {
+    const row = formatFinalizeReproRow(
+      {
+        issueNumber: 4,
+        reportedTag: "26.10.1",
+        headSha: "7d21b9b",
+        script: "print('BUG_PRESENT')",
+        rationale: "",
+        attemptsUsed: 1,
+        servedModel: "deepseek-v4p1-flash-1214-ultrafast",
+        costUsd: 0.0031,
+        reportedInputNote:
+          "the reported code block is 5123 characters, over the 4000 character cap, so embedding it verbatim was not required",
+      },
+      {
+        issueNumber: 4,
+        headSha: "7d21b9b",
+        reportedTag: "26.10.1",
+        reported: { exitCode: 0, lastLine: "BUG_ABSENT", markerCount: 1 },
+        head: { exitCode: 0, lastLine: "BUG_ABSENT", markerCount: 1 },
+        status: "unverified",
+        reason: "does not reproduce on reported tag",
+        label: null,
+      },
+    );
+
+    expect(row).toContain("does not reproduce on reported tag");
+    expect(row).toContain("over the 4000 character cap");
+  });
+
   it("sets repro-planned true and false outputs", () => {
     const trueValues = new Map<string, string>();
     setReproPlannedOutput((name, value) => trueValues.set(name, value), true);

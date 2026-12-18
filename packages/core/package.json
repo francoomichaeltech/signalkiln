@@ -9,6 +9,7 @@
     "./dupes": "./src/dupes.ts",
     "./fixed": "./src/fixed.ts",
     "./reportTags": "./src/reportTags.ts",
+    "./reportedInput": "./src/reportedInput.ts",
     "./card": "./src/card.ts",
     "./cardMarkdown": "./src/cardMarkdown.ts",
     "./integrity": "./src/integrity.ts",

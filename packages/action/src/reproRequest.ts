@@ -1,4 +1,5 @@
 import {
+  appendReportedInput,
   parseReproScriptBlock,
   REPRO_SYSTEM_PROMPT,
   validateReproScript,
@@ -8,10 +9,14 @@ import { asUntrustedData, type CompleteTextRequest, type LlmClient } from "@sign
 export const REPRO_SCRIPT_MAX_TOKENS = 12_000;
 export const MAX_REPRO_SCRIPT_ATTEMPTS = 3;
 
-export function createReproScriptRequest(compactedReport: string): CompleteTextRequest {
+export function createReproScriptRequest(
+  compactedReport: string,
+  reportedInput: string | null = null,
+): CompleteTextRequest {
+  const report = asUntrustedData("bug report", compactedReport);
   return {
     system: REPRO_SYSTEM_PROMPT,
-    user: asUntrustedData("bug report", compactedReport),
+    user: reportedInput === null ? report : appendReportedInput(report, reportedInput),
     maxTokens: REPRO_SCRIPT_MAX_TOKENS,
     reasoningEffort: "low",
   };
@@ -36,8 +41,9 @@ export type ReproScriptGenerationResult =
 export async function generateReproScript(
   llmClient: LlmClient,
   compactedReport: string,
+  reportedInput: string | null = null,
 ): Promise<ReproScriptGenerationResult> {
-  const baseRequest = createReproScriptRequest(compactedReport);
+  const baseRequest = createReproScriptRequest(compactedReport, reportedInput);
   let attemptsUsed = 0;
   let lastReason: string | null = null;
   let servedModel: string | null = null;
@@ -87,7 +93,7 @@ export async function generateReproScript(
       lastReason = parsed.reason;
       continue;
     }
-    const validation = validateReproScript(parsed.script);
+    const validation = validateReproScript(parsed.script, reportedInput);
     if (!validation.valid) {
       lastReason = validation.reason ?? "the script failed validation";
       continue;

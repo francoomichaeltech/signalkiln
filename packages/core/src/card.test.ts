@@ -584,6 +584,27 @@ describe("buildEvidenceCard", () => {
     expect(firstTryEvidence.map((entry) => entry.text).join(" ")).not.toContain("attempt");
   });
 
+  it("shows the reported input note when the block was over the cap", () => {
+    const card = buildEvidenceCard(
+      input({
+        reproduction: {
+          ran: false,
+          reason: "pending",
+          status: "unverified",
+          label: null,
+          planned: true,
+          reportedTag: "23.9.1",
+          reportedInputNote:
+            "the reported code block is 5123 characters, over the 4000 character cap, so embedding it verbatim was not required",
+        },
+      }),
+    );
+    const text = card.checks.find((check) => check.id === "reproduction")?.evidence[0]?.text ?? "";
+    expect(text).toContain("pending");
+    expect(text).toContain("over the 4000 character cap");
+    expect(text).toContain("not required");
+  });
+
   it("adds a Reproduction row and verified-repro label from the reproduction status", () => {
     const card = buildEvidenceCard(
       input({

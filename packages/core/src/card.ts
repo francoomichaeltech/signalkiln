@@ -126,6 +126,8 @@ export interface ReproductionCheckInput {
   readonly headSha?: string | null | undefined;
   readonly reportedLastLine?: string | null | undefined;
   readonly headLastLine?: string | null | undefined;
+  /** Set when the reported code block was over the cap, so no verbatim embedding was required. */
+  readonly reportedInputNote?: string | null | undefined;
   readonly servedModel?: string | null | undefined;
   readonly costUsd?: number | null | undefined;
 }
@@ -539,6 +541,10 @@ export function buildEvidenceCard(input: BuildEvidenceCardInput): EvidenceCard {
                     input.reproduction.headLastLine === undefined
                       ? null
                       : `HEAD last line ${input.reproduction.headLastLine}`,
+                    input.reproduction.reportedInputNote === null ||
+                    input.reproduction.reportedInputNote === undefined
+                      ? null
+                      : input.reproduction.reportedInputNote,
                     input.reproduction.planned === true
                       ? `pending${
                           input.reproduction.attemptsUsed !== undefined &&
