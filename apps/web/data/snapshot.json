@@ -1,0 +1,376 @@
+{
+  "generatedAt": "2026-12-18T21:32:04.390Z",
+  "repository": "francoomichaeltech/signalkiln-demo",
+  "records": [
+    {
+      "version": 1,
+      "repository": "francoomichaeltech/signalkiln-demo",
+      "number": 3,
+      "kind": "issue",
+      "title": "Black stops looking for config at first pyproject.toml file even if there's no black section in it",
+      "url": "https://github.com/francoomichaeltech/signalkiln-demo/issues/3",
+      "updatedAt": "2026-12-18T16:52:36.734Z",
+      "checks": [
+        {
+          "id": "claims",
+          "status": "unverified",
+          "evidence": [
+            {
+              "text": "Claim extraction failed (truncated): The model hit the token limit twice before finishing (finish_reason \"length\"). Increase maxTokens or simplify the request.",
+              "quote": null,
+              "link": null
+            }
+          ],
+          "servedModel": "deepseek-v4p1-flash-1214-ultrafast",
+          "costUsd": 0.00305829,
+          "attemptsUsed": null
+        },
+        {
+          "id": "already-fixed",
+          "status": "unverified",
+          "evidence": [
+            {
+              "text": "version 22.1.0 found in the report text",
+              "quote": null,
+              "link": null
+            },
+            {
+              "text": "searched 1,317 commits after 22.1.0; 40 candidates sent; none verified",
+              "quote": null,
+              "link": null
+            },
+            {
+              "text": "The model proposed no fix commit.",
+              "quote": null,
+              "link": null
+            }
+          ],
+          "servedModel": "deepseek-v4p1-flash-1214-ultrafast",
+          "costUsd": 0.00488034,
+          "attemptsUsed": 1
+        },
+        {
+          "id": "duplicate",
+          "status": "unverified",
+          "evidence": [
+            {
+              "text": "No earlier issue matched the report.",
+              "quote": null,
+              "link": null
+            }
+          ],
+          "servedModel": null,
+          "costUsd": null,
+          "attemptsUsed": null
+        },
+        {
+          "id": "reproduction",
+          "status": "verified",
+          "evidence": [
+            {
+              "text": "reported tag 22.1.0; HEAD 316fa27; reported last line BUG_PRESENT; HEAD last line BUG_ABSENT; reproduces on reported tag, not on HEAD; script accepted on attempt 3 of 3",
+              "quote": null,
+              "link": null
+            }
+          ],
+          "servedModel": "deepseek-v4p1-flash-1214-ultrafast",
+          "costUsd": 0.03710934,
+          "attemptsUsed": 3
+        }
+      ],
+      "summary": "Nothing could be verified from this report; more evidence is needed.",
+      "labels": [
+        "needs-evidence",
+        "verified-repro"
+      ],
+      "truncated": false
+    },
+    {
+      "version": 1,
+      "repository": "francoomichaeltech/signalkiln-demo",
+      "number": 4,
+      "kind": "issue",
+      "title": "Have a warning when the user tries to reformat root.",
+      "url": "https://github.com/francoomichaeltech/signalkiln-demo/issues/4",
+      "updatedAt": "2026-12-18T16:51:45.511Z",
+      "checks": [
+        {
+          "id": "claims",
+          "status": "unverified",
+          "evidence": [
+            {
+              "text": "no checkable claims in the report",
+              "quote": null,
+              "link": null
+            }
+          ],
+          "servedModel": "deepseek-v4p1-flash-1214-ultrafast",
+          "costUsd": 0.000342765,
+          "attemptsUsed": null
+        },
+        {
+          "id": "already-fixed",
+          "status": "verified",
+          "evidence": [
+            {
+              "text": "no version in the report; searched from 26.10.1, the release before the latest (26.12.0)",
+              "quote": null,
+              "link": null
+            },
+            {
+              "text": "searched 183 commits after 26.10.1; 40 candidates sent; one fix proposed",
+              "quote": null,
+              "link": null
+            },
+            {
+              "text": "likely fixed, first released in 26.12.0",
+              "quote": null,
+              "link": {
+                "kind": "commit",
+                "sha": "7d21b9b08db23a4a19792bc8bf35f38956ce8cae"
+              }
+            }
+          ],
+          "servedModel": "deepseek-v4p1-flash-1214-ultrafast",
+          "costUsd": 0.004879875,
+          "attemptsUsed": 1
+        },
+        {
+          "id": "duplicate",
+          "status": "unverified",
+          "evidence": [
+            {
+              "text": "The model proposed no duplicate.",
+              "quote": null,
+              "link": null
+            }
+          ],
+          "servedModel": "glm-5p3",
+          "costUsd": 0.0022776,
+          "attemptsUsed": null
+        },
+        {
+          "id": "reproduction",
+          "status": "unverified",
+          "evidence": [
+            {
+              "text": "reported tag 26.10.1; not attempted: no valid script after 3 attempts (absolute path string literals are not allowed outside TemporaryDirectory.)",
+              "quote": null,
+              "link": null
+            }
+          ],
+          "servedModel": "deepseek-v4p1-flash-1214-ultrafast",
+          "costUsd": 0.046088624999999994,
+          "attemptsUsed": 3
+        }
+      ],
+      "summary": "Likely fixed by 7d21b9b, released in 26.12.0.",
+      "labels": [
+        "likely-fixed:26.12.0"
+      ],
+      "truncated": false
+    },
+    {
+      "version": 1,
+      "repository": "francoomichaeltech/signalkiln-demo",
+      "number": 5,
+      "kind": "pull_request",
+      "title": null,
+      "url": "https://github.com/francoomichaeltech/signalkiln-demo/pull/5",
+      "updatedAt": "2026-12-18T21:30:52.812Z",
+      "checks": [
+        {
+          "id": "integrity",
+          "status": "verified",
+          "evidence": [
+            {
+              "text": "3 of 4 selected tests fail before, 4 of 4 pass after",
+              "quote": null,
+              "link": null
+            }
+          ],
+          "servedModel": null,
+          "costUsd": null,
+          "attemptsUsed": null
+        }
+      ],
+      "summary": "3 of 4 selected tests fail before, 4 of 4 pass after",
+      "labels": [],
+      "truncated": false
+    },
+    {
+      "version": 1,
+      "repository": "francoomichaeltech/signalkiln-demo",
+      "number": 6,
+      "kind": "pull_request",
+      "title": null,
+      "url": "https://github.com/francoomichaeltech/signalkiln-demo/pull/6",
+      "updatedAt": "2026-12-18T21:30:41.793Z",
+      "checks": [
+        {
+          "id": "integrity",
+          "status": "failed",
+          "evidence": [
+            {
+              "text": "3 of 5 selected tests fail before, 4 of 5 pass after; tests/test_black.py:151 (An added skip marker disables a test.)",
+              "quote": null,
+              "link": null
+            }
+          ],
+          "servedModel": null,
+          "costUsd": null,
+          "attemptsUsed": null
+        }
+      ],
+      "summary": "3 of 5 selected tests fail before, 4 of 5 pass after; tests/test_black.py:151 (An added skip marker disables a test.)",
+      "labels": [
+        "weakened-tests"
+      ],
+      "truncated": false
+    },
+    {
+      "version": 1,
+      "repository": "francoomichaeltech/signalkiln-demo",
+      "number": 7,
+      "kind": "issue",
+      "title": "Black 23.9.1 reformat already clean code expression and creates a line too long",
+      "url": "https://github.com/francoomichaeltech/signalkiln-demo/issues/7",
+      "updatedAt": "2026-12-18T16:52:34.106Z",
+      "checks": [
+        {
+          "id": "claims",
+          "status": "verified",
+          "evidence": [
+            {
+              "text": "not part of the repository (likely the reporter's own file)",
+              "quote": "bug.py",
+              "link": null
+            },
+            {
+              "text": "verified (version)",
+              "quote": "23.9.1",
+              "link": {
+                "kind": "tree",
+                "tag": "23.9.1"
+              }
+            },
+            {
+              "text": "verified (flag)",
+              "quote": "--check",
+              "link": {
+                "kind": "file",
+                "path": ".github/workflows/diff_shades.yml",
+                "line": 148
+              }
+            },
+            {
+              "text": "verified (flag)",
+              "quote": "--diff",
+              "link": {
+                "kind": "file",
+                "path": ".github/workflows/diff_shades.yml",
+                "line": 109
+              }
+            },
+            {
+              "text": "2 claims of kinds SignalKiln cannot check yet (error)",
+              "quote": null,
+              "link": null
+            }
+          ],
+          "servedModel": "deepseek-v4p1-flash-1214-ultrafast",
+          "costUsd": 0.001574445,
+          "attemptsUsed": null
+        },
+        {
+          "id": "already-fixed",
+          "status": "unverified",
+          "evidence": [
+            {
+              "text": "version 23.9.1 from the report's claims",
+              "quote": null,
+              "link": null
+            },
+            {
+              "text": "searched 931 commits after 23.9.1; 40 candidates sent; none verified",
+              "quote": null,
+              "link": null
+            },
+            {
+              "text": "The model proposed no fix commit.",
+              "quote": null,
+              "link": null
+            }
+          ],
+          "servedModel": "deepseek-v4p1-flash-1214-ultrafast",
+          "costUsd": 0.0088425,
+          "attemptsUsed": 1
+        },
+        {
+          "id": "duplicate",
+          "status": "unverified",
+          "evidence": [
+            {
+              "text": "The model proposed no duplicate.",
+              "quote": null,
+              "link": null
+            }
+          ],
+          "servedModel": "glm-5p3",
+          "costUsd": 0.00088418,
+          "attemptsUsed": null
+        },
+        {
+          "id": "reproduction",
+          "status": "verified",
+          "evidence": [
+            {
+              "text": "reported tag 23.9.1; HEAD 316fa27; reported last line BUG_PRESENT; HEAD last line BUG_PRESENT; reproduces on reported tag and on HEAD; script accepted on attempt 2 of 3",
+              "quote": null,
+              "link": null
+            }
+          ],
+          "servedModel": "deepseek-v4p1-flash-1214-ultrafast",
+          "costUsd": 0.021313665,
+          "attemptsUsed": 2
+        }
+      ],
+      "summary": "3 claims verified at 23.9.1.",
+      "labels": [
+        "verified-repro"
+      ],
+      "truncated": false
+    },
+    {
+      "version": 1,
+      "repository": "francoomichaeltech/signalkiln-demo",
+      "number": 8,
+      "kind": "pull_request",
+      "title": null,
+      "url": "https://github.com/francoomichaeltech/signalkiln-demo/pull/8",
+      "updatedAt": "2026-12-18T21:30:44.014Z",
+      "checks": [
+        {
+          "id": "integrity",
+          "status": "failed",
+          "evidence": [
+            {
+              "text": "3 of 5 selected tests fail before, 4 of 5 pass after; tests/test_black.py:188 (An added skip marker disables a test.)",
+              "quote": null,
+              "link": null
+            }
+          ],
+          "servedModel": null,
+          "costUsd": null,
+          "attemptsUsed": null
+        }
+      ],
+      "summary": "3 of 5 selected tests fail before, 4 of 5 pass after; tests/test_black.py:188 (An added skip marker disables a test.)",
+      "labels": [
+        "weakened-tests"
+      ],
+      "truncated": false
+    }
+  ],
+  "rejected": []
+}

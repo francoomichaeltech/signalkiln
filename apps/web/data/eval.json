@@ -1,0 +1,1348 @@
+{
+  "generatedAt": "2026-12-18T21:32:04.411Z",
+  "duplicates": {
+    "runs": [
+      {
+        "file": "dupes-2026-12-16-model-all.json",
+        "date": "2026-12-16",
+        "mode": "model",
+        "retrieval": "rrf",
+        "repos": [
+          "prettier/prettier",
+          "psf/black",
+          "pypa/pip",
+          "python-poetry/poetry",
+          "vitejs/vite"
+        ],
+        "precision": 0.56,
+        "clusterPrecision": 0.72,
+        "recallAt5": 0.5121951219512195,
+        "recallAt10": 0.5853658536585366,
+        "recallAt20": 0.6585365853658537,
+        "counts": {
+          "positives": 177,
+          "negatives": 123,
+          "eligible": 123,
+          "flagged": 25,
+          "correct": 14,
+          "clusterCorrect": 18,
+          "falsePositives": 5,
+          "truncatedCalls": 9
+        },
+        "costUsd": 1.3835540299999987,
+        "misses": {
+          "wrongOriginals": [
+            {
+              "number": 17334,
+              "flaggedDuplicateOf": 15929,
+              "groundTruth": 8427,
+              "sameCluster": true
+            },
+            {
+              "number": 19022,
+              "flaggedDuplicateOf": 19019,
+              "groundTruth": 19018,
+              "sameCluster": true
+            },
+            {
+              "number": 19024,
+              "flaggedDuplicateOf": 19019,
+              "groundTruth": 19018,
+              "sameCluster": true
+            },
+            {
+              "number": 20263,
+              "flaggedDuplicateOf": 20190,
+              "groundTruth": 20176,
+              "sameCluster": false
+            },
+            {
+              "number": 20540,
+              "flaggedDuplicateOf": 20423,
+              "groundTruth": 20287,
+              "sameCluster": true
+            },
+            {
+              "number": 21056,
+              "flaggedDuplicateOf": 20859,
+              "groundTruth": 8427,
+              "sameCluster": false
+            }
+          ],
+          "falsePositiveNumbers": [
+            5099,
+            16323,
+            19026,
+            19245,
+            22355
+          ],
+          "unverifiedPositives": [
+            {
+              "number": 10870,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 11718,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 15844,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 16030,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 16468,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 16707,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 17137,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 17200,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 17576,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 17954,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 18009,
+              "reasonCode": "model-error"
+            },
+            {
+              "number": 18344,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 18871,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 19082,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 19292,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 19541,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 19551,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 3306,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 3588,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 3998,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 4519,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 4575,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 4590,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 4600,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 4979,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 5297,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 9746,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 13164,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 13487,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 13723,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 13841,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 8761,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 9054,
+              "reasonCode": "model-error"
+            },
+            {
+              "number": 9665,
+              "reasonCode": "quote-new-not-in-issue"
+            },
+            {
+              "number": 10113,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 10239,
+              "reasonCode": "model-error"
+            },
+            {
+              "number": 10250,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 10666,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 10812,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 10857,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 11034,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 13727,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 14760,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 15821,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 15864,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 15929,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 16027,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 16057,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 16172,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 16252,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 16308,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 16371,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 16383,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 16533,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 16561,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 17334,
+              "reasonCode": "verified"
+            },
+            {
+              "number": 17351,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 17400,
+              "reasonCode": "model-error"
+            },
+            {
+              "number": 17427,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 17517,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 17573,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 17653,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 17921,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 18457,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 18790,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 19019,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 19022,
+              "reasonCode": "verified"
+            },
+            {
+              "number": 19024,
+              "reasonCode": "verified"
+            },
+            {
+              "number": 19256,
+              "reasonCode": "model-error"
+            },
+            {
+              "number": 19310,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 19429,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 19454,
+              "reasonCode": "quote-candidate-not-in-issue"
+            },
+            {
+              "number": 19456,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 19498,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 19511,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 19595,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 19628,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 19835,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 19962,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 20044,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 20263,
+              "reasonCode": "verified"
+            },
+            {
+              "number": 20290,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 20295,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 20339,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 20432,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 20463,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 20465,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 20532,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 20540,
+              "reasonCode": "verified"
+            },
+            {
+              "number": 20637,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 20859,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 20999,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 21056,
+              "reasonCode": "verified"
+            },
+            {
+              "number": 21147,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 21311,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 21318,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 21646,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 21893,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 21961,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 22252,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 22758,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 22762,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 22835,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 23062,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 23229,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 23261,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 23481,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 23571,
+              "reasonCode": "no-proposal"
+            },
+            {
+              "number": 23670,
+              "reasonCode": "no-proposal"
+            }
+          ]
+        }
+      },
+      {
+        "file": "dupes-2026-12-16-no-model-all.json",
+        "date": "2026-12-16",
+        "mode": "no-model",
+        "retrieval": "bm25",
+        "repos": [
+          "prettier/prettier",
+          "psf/black",
+          "pypa/pip",
+          "python-poetry/poetry",
+          "vitejs/vite"
+        ],
+        "precision": null,
+        "clusterPrecision": null,
+        "recallAt5": 0.5040650406504065,
+        "recallAt10": 0.5853658536585366,
+        "recallAt20": 0.6422764227642277,
+        "counts": {
+          "positives": 177,
+          "negatives": 123,
+          "eligible": 123,
+          "flagged": 0,
+          "correct": 0,
+          "clusterCorrect": 0,
+          "falsePositives": 0,
+          "truncatedCalls": 0
+        },
+        "costUsd": 0,
+        "misses": {
+          "wrongOriginals": [],
+          "falsePositiveNumbers": [],
+          "unverifiedPositives": [
+            {
+              "number": 10870,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 11718,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 15844,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 16030,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 16468,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 16707,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 17137,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 17200,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 17576,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 17778,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 17954,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 18009,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 18344,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 18871,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 19082,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 19292,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 19541,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 19551,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 3306,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 3588,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 3998,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 4519,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 4575,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 4590,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 4600,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 4759,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 4979,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 5297,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 9746,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 13164,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 13487,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 13723,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 13841,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 8761,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 9054,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 9665,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 10113,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 10239,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 10250,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 10382,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 10384,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 10616,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 10666,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 10812,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 10857,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 11034,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 13727,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 14760,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 15731,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 15821,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 15864,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 15929,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 16027,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 16057,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 16172,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 16252,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 16308,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 16371,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 16383,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 16533,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 16561,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 17334,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 17351,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 17400,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 17427,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 17481,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 17517,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 17573,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 17653,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 17921,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 18457,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 18790,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 19019,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 19022,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 19024,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 19240,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 19256,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 19310,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 19429,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 19454,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 19456,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 19498,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 19511,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 19595,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 19628,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 19835,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 19962,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 20044,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 20263,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 20290,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 20295,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 20318,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 20339,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 20423,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 20432,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 20463,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 20465,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 20532,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 20540,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 20637,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 20859,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 20999,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 21056,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 21147,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 21311,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 21318,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 21646,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 21765,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 21893,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 21920,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 21961,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 22252,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 22309,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 22352,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 22758,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 22762,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 22835,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 23062,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 23229,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 23261,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 23481,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 23571,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 23670,
+              "reasonCode": "no-model"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "alreadyFixed": {
+    "runs": [
+      {
+        "file": "fixed-2026-12-16-model.json",
+        "date": "2026-12-16",
+        "mode": "model",
+        "repo": "psf/black",
+        "sample": 25,
+        "seed": 42,
+        "precision": 0.9333333333333333,
+        "recall": 0.56,
+        "counts": {
+          "positives": 25,
+          "negatives": 25,
+          "flagged": 15,
+          "correctFlags": 14,
+          "falseFlags": 1,
+          "labelCorrect": 14,
+          "labelChecked": 14,
+          "candidateHits": 24,
+          "candidateHitRate": 0.96,
+          "truncatedCalls": 3
+        },
+        "costUsd": 0.492759605,
+        "misses": {
+          "positives": [
+            {
+              "number": 4980,
+              "reasonCode": "model-error"
+            },
+            {
+              "number": 4762,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 3855,
+              "reasonCode": "no-commit"
+            },
+            {
+              "number": 1654,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 4588,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 4599,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 5209,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 4288,
+              "reasonCode": "model-error"
+            },
+            {
+              "number": 5379,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 4944,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 4950,
+              "reasonCode": "quotes-do-not-match"
+            }
+          ],
+          "falseFlagNumbers": [
+            4731
+          ],
+          "truncatedCalls": [
+            {
+              "number": 3855
+            },
+            {
+              "number": 4288
+            },
+            {
+              "number": 4980
+            }
+          ]
+        }
+      },
+      {
+        "file": "fixed-2026-12-16-no-model.json",
+        "date": "2026-12-16",
+        "mode": "no-model",
+        "repo": "psf/black",
+        "sample": 25,
+        "seed": 42,
+        "precision": null,
+        "recall": 0,
+        "counts": {
+          "positives": 25,
+          "negatives": 25,
+          "flagged": 0,
+          "correctFlags": 0,
+          "falseFlags": 0,
+          "labelCorrect": 0,
+          "labelChecked": 0,
+          "candidateHits": 24,
+          "candidateHitRate": 0.96,
+          "truncatedCalls": 0
+        },
+        "costUsd": 0,
+        "misses": {
+          "positives": [
+            {
+              "number": 4980,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 5488,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 4036,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 4762,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 3855,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 5122,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 3113,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 1654,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 4349,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 4588,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 4599,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 5209,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 1951,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 4465,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 4535,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 4678,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 4288,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 5379,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 4731,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 967,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 4296,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 4740,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 4944,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 5187,
+              "reasonCode": "no-model"
+            },
+            {
+              "number": 4950,
+              "reasonCode": "no-model"
+            }
+          ],
+          "falseFlagNumbers": [],
+          "truncatedCalls": []
+        }
+      },
+      {
+        "file": "fixed-2026-12-17-model.json",
+        "date": "2026-12-17",
+        "mode": "model",
+        "repo": "psf/black",
+        "sample": 25,
+        "seed": 42,
+        "precision": 0.9333333333333333,
+        "recall": 0.56,
+        "counts": {
+          "positives": 25,
+          "negatives": 25,
+          "flagged": 15,
+          "correctFlags": 14,
+          "falseFlags": 1,
+          "labelCorrect": 14,
+          "labelChecked": 14,
+          "candidateHits": 24,
+          "candidateHitRate": 0.96,
+          "truncatedCalls": 2
+        },
+        "costUsd": 0.22653291499999995,
+        "misses": {
+          "positives": [
+            {
+              "number": 4980,
+              "reasonCode": "model-error"
+            },
+            {
+              "number": 4762,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 3855,
+              "reasonCode": "no-commit"
+            },
+            {
+              "number": 1654,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 4588,
+              "reasonCode": "no-commit"
+            },
+            {
+              "number": 5209,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 4465,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 4288,
+              "reasonCode": "model-error"
+            },
+            {
+              "number": 5379,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 4944,
+              "reasonCode": "quotes-do-not-match"
+            },
+            {
+              "number": 4950,
+              "reasonCode": "quotes-do-not-match"
+            }
+          ],
+          "falseFlagNumbers": [
+            4731
+          ],
+          "truncatedCalls": [
+            {
+              "number": 4288
+            },
+            {
+              "number": 4980
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
