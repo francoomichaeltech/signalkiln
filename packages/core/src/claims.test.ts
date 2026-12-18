@@ -406,6 +406,14 @@ describe("decideClaimStatus", () => {
     expect(decision.reason).toBe("found only in issue templates");
   });
 
+  it("gives unverified, not part of the repository, for a not_in_repository file result", () => {
+    const decision = decideClaimStatus(claim({ kind: "file", value: "bug.py" }), {
+      kind: "not_in_repository",
+    });
+    expect(decision.status).toBe("unverified");
+    expect(decision.reason).toBe("not part of the repository (likely the reporter's own file)");
+  });
+
   it("gives unverified with a reason for unsupported and error results", () => {
     const unsupported = decideClaimStatus(claim({ kind: "flag", value: "--watch" }), {
       kind: "unsupported",

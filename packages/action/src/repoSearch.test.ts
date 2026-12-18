@@ -169,6 +169,37 @@ describe("searchClaim", () => {
     expect(result).toEqual({ kind: "found", locations: [{ path: "utils/dates.py", line: null }] });
   });
 
+  it("fails a file that existed in history but is absent at the reported version", async () => {
+    await commitFiles([{ path: "legacy/removed.py", content: "value = 1\n" }], "add removed file");
+    await git(["rm", "-q", "legacy/removed.py"]);
+    await commitFiles([], "remove the file again");
+
+    const result = await search.searchClaim(
+      claim({ kind: "file", value: "legacy/removed.py" }),
+      "HEAD",
+    );
+    expect(result).toEqual({ kind: "not_found", ref: "legacy/removed.py" });
+    const verification = await search.verifyClaims([
+      claim({ kind: "version", value: "v2.0.0" }),
+      claim({ kind: "file", value: "legacy/removed.py" }),
+    ]);
+    expect(verification.claims[1]?.status).toBe("failed");
+    expect(verification.claims[1]?.reason).toContain("Searched for legacy/removed.py");
+  });
+
+  it("keeps unverified a file that never existed in the repository history", async () => {
+    const result = await search.searchClaim(claim({ kind: "file", value: "bug.py" }), "v2.0.0");
+    expect(result).toEqual({ kind: "not_in_repository" });
+    const verification = await search.verifyClaims([
+      claim({ kind: "version", value: "v2.0.0" }),
+      claim({ kind: "file", value: "bug.py" }),
+    ]);
+    expect(verification.claims[1]?.status).toBe("unverified");
+    expect(verification.claims[1]?.reason).toBe(
+      "not part of the repository (likely the reporter's own file)",
+    );
+  });
+
   it("returns all matches for an ambiguous suffix", async () => {
     const result = await search.searchClaim(claim({ kind: "file", value: "notes.md" }), "v2.0.0");
     expect(result).toEqual({

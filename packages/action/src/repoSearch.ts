@@ -238,6 +238,18 @@ export function createRepoSearch(options: RepoSearchOptions): RepoSearch {
     return null;
   }
 
+  /**
+   * True when any commit in the repository history touched the path. A path
+   * that never existed at any version is the reporter's own local file; only a
+   * path that existed and is absent at the reported version is disproven.
+   */
+  async function pathExistsInHistory(path: string): Promise<boolean> {
+    // literal-pathspecs keeps a claim like "*.py" from matching every file in
+    // history as if it were a glob.
+    const stdout = await runGit(["--literal-pathspecs", "log", "--all", "--format=%H", "--", path]);
+    return stdout.trim() !== "";
+  }
+
   async function searchFileClaim(claim: Claim, sha: string): Promise<ClaimCheckResult> {
     const { path, line } = normalizePath(claim.value);
     if (path === "") {
@@ -255,7 +267,10 @@ export function createRepoSearch(options: RepoSearchOptions): RepoSearch {
       (candidate) => candidate === path || candidate.endsWith(`/${path}`),
     );
     if (suffixMatches.length === 0) {
-      return { kind: "not_found", ref: path };
+      if (await pathExistsInHistory(path)) {
+        return { kind: "not_found", ref: path };
+      }
+      return { kind: "not_in_repository" };
     }
     const projectMatches = suffixMatches.filter((candidate) => !isTemplatePath(candidate));
     if (projectMatches.length === 0) {

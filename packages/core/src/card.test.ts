@@ -550,6 +550,40 @@ describe("buildEvidenceCard", () => {
     expect(card.labels).not.toContain("likely-fixed:");
   });
 
+  it("records the fix decision attempts on the already-fixed row", () => {
+    const retried = buildEvidenceCard(
+      input({
+        fixed: fixedInput({
+          ran: true,
+          verified: false,
+          reason: "The model proposed no fix commit.",
+          attemptsUsed: 3,
+        }),
+      }),
+    );
+    const retriedEvidence =
+      retried.checks.find((check) => check.id === "already-fixed")?.evidence ?? [];
+    expect(retriedEvidence.map((entry) => entry.text).join(" ")).toContain(
+      "fix decision accepted on attempt 3 of 3",
+    );
+
+    const firstTry = buildEvidenceCard(
+      input({
+        fixed: fixedInput({
+          ran: true,
+          verified: true,
+          reason: "fixed",
+          commit: "1234567890abcdef",
+          releaseTag: "v3.0.0",
+          attemptsUsed: 1,
+        }),
+      }),
+    );
+    const firstTryEvidence =
+      firstTry.checks.find((check) => check.id === "already-fixed")?.evidence ?? [];
+    expect(firstTryEvidence.map((entry) => entry.text).join(" ")).not.toContain("attempt");
+  });
+
   it("adds a Reproduction row and verified-repro label from the reproduction status", () => {
     const card = buildEvidenceCard(
       input({

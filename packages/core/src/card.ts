@@ -92,6 +92,8 @@ export interface FixedCheckInput {
   readonly releaseTag: string | null;
   readonly servedModel: string | null;
   readonly costUsd: number | null;
+  /** Attempts the fix decision request used before a valid result. */
+  readonly attemptsUsed?: number | undefined;
   readonly reportedTag?: string | null | undefined;
   readonly reportedTagSource?: string | null | undefined;
   readonly searchedCommits?: number | null | undefined;
@@ -245,6 +247,13 @@ function claimEvidence(input: ClaimsCheckInput): ReadonlyArray<EvidenceCardEvide
   return entries;
 }
 
+function fixedAttemptNote(input: FixedCheckInput): string {
+  if (!input.ran || input.attemptsUsed === undefined || input.attemptsUsed <= 1) {
+    return "";
+  }
+  return `; fix decision accepted on attempt ${input.attemptsUsed} of 3`;
+}
+
 function fixedEvidence(input: FixedCheckInput): ReadonlyArray<EvidenceCardEvidence> {
   const entries: EvidenceCardEvidence[] = [];
   if (input.reportedTagSource !== null && input.reportedTagSource !== undefined) {
@@ -295,14 +304,14 @@ function fixedEvidence(input: FixedCheckInput): ReadonlyArray<EvidenceCardEviden
       entries.push({
         text:
           `proposed ${input.proposalCommit.slice(0, 7)}${subject}; rejected: ` +
-          `${input.reason ?? "the proposal could not be verified"}${sharedText}`,
+          `${input.reason ?? "the proposal could not be verified"}${sharedText}${fixedAttemptNote(input)}`,
         quote: null,
         link: null,
       });
       return entries;
     }
     entries.push({
-      text: input.reason ?? "The already-fixed check did not run.",
+      text: `${input.reason ?? "The already-fixed check did not run."}${fixedAttemptNote(input)}`,
       quote: null,
       link: null,
     });
@@ -311,9 +320,9 @@ function fixedEvidence(input: FixedCheckInput): ReadonlyArray<EvidenceCardEviden
   const sha = input.commit ?? "";
   entries.push({
     text:
-      input.releaseTag === null
+      (input.releaseTag === null
         ? "likely fixed, no release contained the commit before the report"
-        : `likely fixed, first released in ${input.releaseTag}`,
+        : `likely fixed, first released in ${input.releaseTag}`) + fixedAttemptNote(input),
     quote: null,
     link: { kind: "commit", sha },
   });

@@ -66042,6 +66042,12 @@ function claimEvidence(input2) {
   }
   return entries;
 }
+function fixedAttemptNote(input2) {
+  if (!input2.ran || input2.attemptsUsed === void 0 || input2.attemptsUsed <= 1) {
+    return "";
+  }
+  return `; fix decision accepted on attempt ${input2.attemptsUsed} of 3`;
+}
 function fixedEvidence(input2) {
   const entries = [];
   if (input2.reportedTagSource !== null && input2.reportedTagSource !== void 0) {
@@ -66072,14 +66078,14 @@ function fixedEvidence(input2) {
       const shared = input2.proposalSharedWords === void 0 ? null : input2.proposalSharedWords;
       const sharedText = shared === null ? "" : `; shared ${shared.length} content word${shared.length === 1 ? "" : "s"} (${shared.join(", ") || "none"}), 2 required`;
       entries.push({
-        text: `proposed ${input2.proposalCommit.slice(0, 7)}${subject}; rejected: ${input2.reason ?? "the proposal could not be verified"}${sharedText}`,
+        text: `proposed ${input2.proposalCommit.slice(0, 7)}${subject}; rejected: ${input2.reason ?? "the proposal could not be verified"}${sharedText}${fixedAttemptNote(input2)}`,
         quote: null,
         link: null
       });
       return entries;
     }
     entries.push({
-      text: input2.reason ?? "The already-fixed check did not run.",
+      text: `${input2.reason ?? "The already-fixed check did not run."}${fixedAttemptNote(input2)}`,
       quote: null,
       link: null
     });
@@ -66087,7 +66093,7 @@ function fixedEvidence(input2) {
   }
   const sha = input2.commit ?? "";
   entries.push({
-    text: input2.releaseTag === null ? "likely fixed, no release contained the commit before the report" : `likely fixed, first released in ${input2.releaseTag}`,
+    text: (input2.releaseTag === null ? "likely fixed, no release contained the commit before the report" : `likely fixed, first released in ${input2.releaseTag}`) + fixedAttemptNote(input2),
     quote: null,
     link: { kind: "commit", sha }
   });
@@ -66555,6 +66561,12 @@ function decideClaimStatus(claim2, result) {
     return {
       status: decideStatus([]),
       reason: "found only in issue templates"
+    };
+  }
+  if (result.kind === "not_in_repository") {
+    return {
+      status: decideStatus([]),
+      reason: "not part of the repository (likely the reporter's own file)"
     };
   }
   if (result.kind === "unsupported") {
@@ -67328,6 +67340,7 @@ function createLlmClient(options) {
         model: options.model,
         temperature: 0,
         max_tokens: request2.maxTokens,
+        ...request2.reasoningEffort === void 0 ? {} : { reasoning_effort: request2.reasoningEffort },
         messages: [
           {
             role: "system",
@@ -67569,6 +67582,75 @@ Respond with a single JSON object.` : request2.system
         latencyMs
       };
     }
+  };
+}
+
+// packages/action/src/fixRequest.ts
+var FIX_DECISION_MAX_TOKENS = 12e3;
+var MAX_FIX_DECISION_ATTEMPTS = 3;
+function createFixDecisionRequest(user) {
+  return {
+    system: FIXED_SYSTEM_PROMPT,
+    user,
+    schemaName: "fix-proposal",
+    jsonSchema: fixProposalJsonSchema,
+    zodSchema: fixProposalSchema,
+    maxTokens: FIX_DECISION_MAX_TOKENS,
+    reasoningEffort: "low"
+  };
+}
+async function decideFix(client, user) {
+  const baseRequest = createFixDecisionRequest(user);
+  let attemptsUsed = 0;
+  let lastReason = null;
+  let servedModel = null;
+  let totalCostUsd = 0;
+  let allCostsKnown = true;
+  const accounting = () => ({
+    servedModel,
+    costUsd: allCostsKnown ? totalCostUsd : null
+  });
+  for (let attempt = 1; attempt <= MAX_FIX_DECISION_ATTEMPTS; attempt += 1) {
+    attemptsUsed = attempt;
+    const attemptUser = lastReason === null ? baseRequest.user : `${baseRequest.user}
+Your previous attempt was rejected: ${lastReason}. Return a valid JSON decision that follows every rule.`;
+    const response = await client.completeJson({
+      ...baseRequest,
+      user: attemptUser
+    });
+    if (response.model !== void 0 && response.model !== null) {
+      servedModel = response.model;
+    }
+    const attemptCost = response.usage?.costUsd ?? null;
+    if (attemptCost === null) {
+      allCostsKnown = false;
+    } else {
+      totalCostUsd += attemptCost;
+    }
+    if (response.ok) {
+      return {
+        ok: true,
+        proposal: response.data,
+        attemptsUsed,
+        ...accounting()
+      };
+    }
+    lastReason = response.message;
+    if (response.kind === "truncated" || response.kind === "invalid_output") {
+      continue;
+    }
+    return {
+      ok: false,
+      attemptsUsed,
+      reason: `${response.kind}: ${response.message}`,
+      ...accounting()
+    };
+  }
+  return {
+    ok: false,
+    attemptsUsed,
+    reason: lastReason ?? "the fix decision failed",
+    ...accounting()
   };
 }
 
@@ -68440,6 +68522,10 @@ function createRepoSearch(options) {
     }
     return null;
   }
+  async function pathExistsInHistory(path) {
+    const stdout = await runGit(["--literal-pathspecs", "log", "--all", "--format=%H", "--", path]);
+    return stdout.trim() !== "";
+  }
   async function searchFileClaim(claim2, sha) {
     const { path, line } = normalizePath(claim2.value);
     if (path === "") {
@@ -68457,7 +68543,10 @@ function createRepoSearch(options) {
       (candidate) => candidate === path || candidate.endsWith(`/${path}`)
     );
     if (suffixMatches.length === 0) {
-      return { kind: "not_found", ref: path };
+      if (await pathExistsInHistory(path)) {
+        return { kind: "not_found", ref: path };
+      }
+      return { kind: "not_in_repository" };
     }
     const projectMatches = suffixMatches.filter((candidate) => !isTemplatePath(candidate));
     if (projectMatches.length === 0) {
@@ -68735,7 +68824,6 @@ Your previous attempt was rejected: ${lastReason}. Return a shorter script that 
 
 // packages/action/src/trusted.ts
 var CLAIMS_MAX_TOKENS = 2e3;
-var FIX_MAX_TOKENS = 1e3;
 var DUPLICATE_MAX_TOKENS = 4e3;
 var DUPLICATE_CANDIDATES = 10;
 var MAX_MODEL_CALLS = 4;
@@ -68983,22 +69071,18 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
       reportedTagAssumed
     };
   }
-  const extraction = await client.completeJson({
-    system: FIXED_SYSTEM_PROMPT,
-    user: buildFixPrompt(maskIssueRefs(report), candidates),
-    schemaName: "fix-proposal",
-    jsonSchema: fixProposalJsonSchema,
-    zodSchema: fixProposalSchema,
-    maxTokens: FIX_MAX_TOKENS
-  });
-  if (!extraction.ok) {
+  const decision = await decideFix(client, buildFixPrompt(maskIssueRefs(report), candidates));
+  if (!decision.ok) {
+    const attemptWord = decision.attemptsUsed === 1 ? "attempt" : "attempts";
     return {
       ran: false,
-      reason: `The fix decision failed (${extraction.kind}): ${extraction.message}`,
+      reason: `The fix decision failed after ${decision.attemptsUsed} ${attemptWord}: ${decision.reason}`,
       verified: false,
       commit: null,
       releaseTag: null,
-      ...extractionSummary(extraction),
+      attemptsUsed: decision.attemptsUsed,
+      servedModel: decision.servedModel,
+      costUsd: decision.costUsd,
       reportedTag: resolvedTag,
       reportedTagSource,
       reportedTagAssumed,
@@ -69007,27 +69091,28 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
     };
   }
   const verification = verifyFixProposal({
-    proposal: extraction.data,
+    proposal: decision.proposal,
     reportText: maskIssueRefs(report),
     candidates
   });
   if (verification.status !== "verified") {
-    const proposedCandidate = extraction.data.commit === null ? null : candidates.find((candidate) => candidate.sha === extraction.data.commit);
-    const sharedWords = extraction.data.quoteReport !== null && extraction.data.quoteCommit !== null ? sharedFixContentWords(extraction.data.quoteReport, extraction.data.quoteCommit) : void 0;
+    const proposedCandidate = decision.proposal.commit === null ? null : candidates.find((candidate) => candidate.sha === decision.proposal.commit);
+    const sharedWords = decision.proposal.quoteReport !== null && decision.proposal.quoteCommit !== null ? sharedFixContentWords(decision.proposal.quoteReport, decision.proposal.quoteCommit) : void 0;
     return {
       ran: true,
       reason: verification.reason,
       verified: false,
       commit: null,
       releaseTag: null,
-      servedModel: extraction.model,
-      costUsd: extraction.usage.costUsd,
+      attemptsUsed: decision.attemptsUsed,
+      servedModel: decision.servedModel,
+      costUsd: decision.costUsd,
       reportedTag: resolvedTag,
       reportedTagSource,
       reportedTagAssumed,
       searchedCommits,
       sentCandidates,
-      proposalCommit: extraction.data.commit,
+      proposalCommit: decision.proposal.commit,
       proposalSubject: proposedCandidate?.subject ?? null,
       proposalSharedWords: sharedWords
     };
@@ -69036,10 +69121,11 @@ async function runFixedCheck(client, report, reportedAt, kept, repoDir, budget) 
     ran: true,
     reason: fallbackEvidence,
     verified: true,
-    commit: extraction.data.commit,
-    releaseTag: candidates.find((candidate) => candidate.sha === extraction.data.commit)?.releaseTag ?? null,
-    servedModel: extraction.model,
-    costUsd: extraction.usage.costUsd,
+    commit: decision.proposal.commit,
+    releaseTag: candidates.find((candidate) => candidate.sha === decision.proposal.commit)?.releaseTag ?? null,
+    attemptsUsed: decision.attemptsUsed,
+    servedModel: decision.servedModel,
+    costUsd: decision.costUsd,
     reportedTag: resolvedTag,
     reportedTagSource,
     searchedCommits,

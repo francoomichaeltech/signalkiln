@@ -58,6 +58,11 @@ export interface CompleteJsonRequest<T> {
   readonly jsonSchema: JsonSchemaObject;
   readonly zodSchema: z.ZodType<T>;
   readonly maxTokens: number;
+  /**
+   * reasoning_effort for providers that support it; omitted from the request
+   * body when undefined, so providers without it are unaffected.
+   */
+  readonly reasoningEffort?: "low" | "medium" | "high" | undefined;
 }
 
 export interface CompleteTextRequest {
@@ -269,6 +274,9 @@ export function createLlmClient(options: LlmClientOptions): LlmClient {
         model: options.model,
         temperature: 0,
         max_tokens: request.maxTokens,
+        ...(request.reasoningEffort === undefined
+          ? {}
+          : { reasoning_effort: request.reasoningEffort }),
         messages: [
           {
             role: "system",

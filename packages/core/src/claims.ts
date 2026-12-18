@@ -278,6 +278,11 @@ export type ClaimCheckResult =
    * so it is not evidence about the project.
    */
   | { readonly kind: "template_only" }
+  /**
+   * A file path that never existed anywhere in the repository history, at any
+   * version: it is the reporter's own local file, not a false claim.
+   */
+  | { readonly kind: "not_in_repository" }
   | { readonly kind: "unsupported" }
   | { readonly kind: "error"; readonly message: string };
 
@@ -305,7 +310,9 @@ function toEvidence(claim: Claim, relation: EvidenceRelation, summary: string): 
  * file, symbol, line and flag: found gives verified, not_found gives failed
  * with the ref that was searched, and template_only gives unverified because
  * a hit inside contributor-facing templates is not evidence about the
- * project. version: a found tag gives verified, a missing tag stays unverified
+ * project. not_in_repository gives unverified because a file that never
+ * existed in the repository is the reporter's own file, not a false claim.
+ * version: a found tag gives verified, a missing tag stays unverified
  * because the version may belong to a dependency, never failed. error claims
  * stay unverified in this step; reproduction confirms them later. unsupported
  * and error results stay unverified.
@@ -315,6 +322,12 @@ export function decideClaimStatus(claim: Claim, result: ClaimCheckResult): Claim
     return {
       status: decideStatus([]),
       reason: "found only in issue templates",
+    };
+  }
+  if (result.kind === "not_in_repository") {
+    return {
+      status: decideStatus([]),
+      reason: "not part of the repository (likely the reporter's own file)",
     };
   }
   if (result.kind === "unsupported") {

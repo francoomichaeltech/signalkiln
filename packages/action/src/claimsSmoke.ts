@@ -120,6 +120,8 @@ function describeEvidence(result: ClaimCheckResult): string {
       return `searched for ${result.ref}, nothing found`;
     case "template_only":
       return "found only in issue templates";
+    case "not_in_repository":
+      return "not part of the repository (likely the reporter's own file)";
     case "unsupported":
       return "no check for this claim yet";
     case "error":

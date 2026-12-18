@@ -93,6 +93,19 @@ describe("completeJson", () => {
     expect(sentBody.reasoning_effort).toBeUndefined();
   });
 
+  it("sends reasoning_effort only when the request asks for it", async () => {
+    const fetch = fakeFetch([jsonResponse(200, fireworksBody('{"claims":["parse_date fails"]}'))]);
+    const result = await createClient(fetch).completeJson({
+      ...REQUEST,
+      reasoningEffort: "low",
+    });
+    expect(result.ok).toBe(true);
+    const call = fetch.mock.calls[0];
+    const sentBody = JSON.parse(call?.[1].body ?? "{}");
+    expect(sentBody.reasoning_effort).toBe("low");
+    expect(sentBody.max_tokens).toBe(64);
+  });
+
   describe("completeText", () => {
     it("uses a larger plain-text request and sends only the requested reasoning effort", async () => {
       const fetch = fakeFetch([

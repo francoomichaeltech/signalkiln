@@ -32,13 +32,7 @@ import {
   duplicateProposalSchema,
   verifyDuplicateProposal,
 } from "@signalkiln/core/dupes";
-import {
-  FIXED_SYSTEM_PROMPT,
-  fixProposalJsonSchema,
-  fixProposalSchema,
-  sharedFixContentWords,
-  verifyFixProposal,
-} from "@signalkiln/core/fixed";
+import { sharedFixContentWords, verifyFixProposal } from "@signalkiln/core/fixed";
 import type { ReportTagResolution } from "@signalkiln/core/reportTags";
 import { resolveFallbackReportedTag } from "@signalkiln/core/reportTags";
 import {
@@ -47,6 +41,7 @@ import {
   type LlmClient,
   resolveLlmConfig,
 } from "@signalkiln/llm";
+import { decideFix } from "./fixRequest.ts";
 import {
   buildFixPrompt,
   type FoundFixCandidate,
@@ -118,7 +113,6 @@ interface IssueListClient {
 }
 
 const CLAIMS_MAX_TOKENS = 2000;
-const FIX_MAX_TOKENS = 1000;
 const DUPLICATE_MAX_TOKENS = 4000;
 const DUPLICATE_CANDIDATES = 10;
 const MAX_MODEL_CALLS = 4;
@@ -411,22 +405,18 @@ async function runFixedCheck(
       reportedTagAssumed,
     };
   }
-  const extraction = await client.completeJson({
-    system: FIXED_SYSTEM_PROMPT,
-    user: buildFixPrompt(maskIssueRefs(report), candidates),
-    schemaName: "fix-proposal",
-    jsonSchema: fixProposalJsonSchema,
-    zodSchema: fixProposalSchema,
-    maxTokens: FIX_MAX_TOKENS,
-  });
-  if (!extraction.ok) {
+  const decision = await decideFix(client, buildFixPrompt(maskIssueRefs(report), candidates));
+  if (!decision.ok) {
+    const attemptWord = decision.attemptsUsed === 1 ? "attempt" : "attempts";
     return {
       ran: false,
-      reason: `The fix decision failed (${extraction.kind}): ${extraction.message}`,
+      reason: `The fix decision failed after ${decision.attemptsUsed} ${attemptWord}: ${decision.reason}`,
       verified: false,
       commit: null,
       releaseTag: null,
-      ...extractionSummary(extraction),
+      attemptsUsed: decision.attemptsUsed,
+      servedModel: decision.servedModel,
+      costUsd: decision.costUsd,
       reportedTag: resolvedTag,
       reportedTagSource,
       reportedTagAssumed,
@@ -435,18 +425,18 @@ async function runFixedCheck(
     };
   }
   const verification = verifyFixProposal({
-    proposal: extraction.data,
+    proposal: decision.proposal,
     reportText: maskIssueRefs(report),
     candidates,
   });
   if (verification.status !== "verified") {
     const proposedCandidate =
-      extraction.data.commit === null
+      decision.proposal.commit === null
         ? null
-        : candidates.find((candidate) => candidate.sha === extraction.data.commit);
+        : candidates.find((candidate) => candidate.sha === decision.proposal.commit);
     const sharedWords =
-      extraction.data.quoteReport !== null && extraction.data.quoteCommit !== null
-        ? sharedFixContentWords(extraction.data.quoteReport, extraction.data.quoteCommit)
+      decision.proposal.quoteReport !== null && decision.proposal.quoteCommit !== null
+        ? sharedFixContentWords(decision.proposal.quoteReport, decision.proposal.quoteCommit)
         : undefined;
     return {
       ran: true,
@@ -454,14 +444,15 @@ async function runFixedCheck(
       verified: false,
       commit: null,
       releaseTag: null,
-      servedModel: extraction.model,
-      costUsd: extraction.usage.costUsd,
+      attemptsUsed: decision.attemptsUsed,
+      servedModel: decision.servedModel,
+      costUsd: decision.costUsd,
       reportedTag: resolvedTag,
       reportedTagSource,
       reportedTagAssumed,
       searchedCommits,
       sentCandidates,
-      proposalCommit: extraction.data.commit,
+      proposalCommit: decision.proposal.commit,
       proposalSubject: proposedCandidate?.subject ?? null,
       proposalSharedWords: sharedWords,
     };
@@ -470,11 +461,13 @@ async function runFixedCheck(
     ran: true,
     reason: fallbackEvidence,
     verified: true,
-    commit: extraction.data.commit,
+    commit: decision.proposal.commit,
     releaseTag:
-      candidates.find((candidate) => candidate.sha === extraction.data.commit)?.releaseTag ?? null,
-    servedModel: extraction.model,
-    costUsd: extraction.usage.costUsd,
+      candidates.find((candidate) => candidate.sha === decision.proposal.commit)?.releaseTag ??
+      null,
+    attemptsUsed: decision.attemptsUsed,
+    servedModel: decision.servedModel,
+    costUsd: decision.costUsd,
     reportedTag: resolvedTag,
     reportedTagSource,
     searchedCommits,
