@@ -66,7 +66,7 @@ describe("trusted run", () => {
 
     expect(REPRO_SCRIPT_MAX_TOKENS).toBeGreaterThan(2000);
     expect(request.maxTokens).toBe(REPRO_SCRIPT_MAX_TOKENS);
-    expect(request.maxTokens).toBe(6000);
+    expect(request.maxTokens).toBe(12_000);
     expect(request.reasoningEffort).toBe("low");
     expect(request).not.toHaveProperty("responseFormat");
     expect(request).not.toHaveProperty("jsonSchema");
