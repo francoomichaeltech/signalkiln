@@ -1,5 +1,5 @@
 .head {
-  padding: var(--sp-9) var(--sp-7) var(--sp-7);
+  padding: var(--sp-9) 0 var(--sp-7);
 }
 
 .title {
@@ -19,7 +19,7 @@
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr);
   gap: var(--sp-7);
-  padding: var(--sp-7);
+  padding: var(--sp-7) 0;
 }
 
 .doc {
@@ -47,14 +47,14 @@
 .section p {
   color: var(--secondary);
   margin-bottom: var(--sp-3);
-  max-width: 720px;
+  max-width: var(--prose-max);
 }
 
 .section ol,
 .section ul {
   color: var(--secondary);
   padding-left: var(--sp-5);
-  max-width: 720px;
+  max-width: var(--prose-max);
 }
 
 .section li {
@@ -110,21 +110,8 @@
 }
 
 @media (max-width: 960px) {
-  .head {
-    padding-left: var(--sp-5);
-    padding-right: var(--sp-5);
-  }
   .layout {
     grid-template-columns: 1fr;
     gap: var(--sp-5);
-    padding: var(--sp-5);
-  }
-}
-
-@media (max-width: 560px) {
-  .head,
-  .layout {
-    padding-left: var(--sp-4);
-    padding-right: var(--sp-4);
   }
 }

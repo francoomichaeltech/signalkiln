@@ -2,7 +2,9 @@
  * Design tokens and the small set of global primitives shared by every route.
  * All colours, type sizes and spacing steps live here; component styling lives
  * in CSS modules. The frame is one continuous column: header, sections and
- * footer sit inside it and the vertical guide lines run unbroken.
+ * footer sit inside it and the vertical guide lines run unbroken. Between the
+ * header and the footer, page content sits in a narrower centered column so
+ * the page breathes; the header and the footer keep the full frame width.
  */
 
 :root {
@@ -38,6 +40,16 @@
 
   /* Header height, for sticky offsets and scroll margins. */
   --header-height: 72px;
+
+  /*
+   * Content column: page content between the header and the footer sits in
+   * a centered column of at most --content-max; running text is capped at
+   * --prose-max. The side padding shrinks on narrow screens: 16px below
+   * 640px, 24px up to 1024px, 40px (the desktop value) above.
+   */
+  --content-max: 1040px;
+  --prose-max: 720px;
+  --content-pad: var(--sp-7);
 
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -190,6 +202,13 @@ code,
   font-family: var(--font-mono);
 }
 
+/* Images never push the layout wider than its container. */
+img,
+video {
+  max-width: 100%;
+  height: auto;
+}
+
 /* Focus is a double ring: a 2px canvas gap, then a 2px link-coloured ring. */
 :focus-visible {
   outline: 2px solid var(--focus);
@@ -242,7 +261,14 @@ code,
   top: var(--sp-4);
 }
 
-/* One continuous frame: 1280px on wide screens, guides unbroken. */
+/*
+ * One continuous frame: 1280px on wide screens, guides unbroken. When the
+ * viewport is narrower than the frame plus the cross marks that straddle its
+ * guides (1292px), the marks would extend past the viewport and scroll the
+ * page sideways, so the frame clips them. Clip creates no scroll container,
+ * so the sticky header and the fixed overlay drawer keep working. On wide
+ * screens there is room for the marks and nothing is clipped.
+ */
 .frame {
   max-width: 1280px;
   margin: 0 auto;
@@ -252,9 +278,26 @@ code,
   background: var(--canvas);
 }
 
+@media (max-width: 1291px) {
+  .frame {
+    overflow-x: clip;
+  }
+}
+
 .band {
   position: relative;
   border-top: 1px solid var(--guide);
+}
+
+/*
+ * The content column: every direct child of a band except the decorative
+ * cross marks sits in a centered column inside the frame. The column carries
+ * the horizontal padding; sections and panels only add vertical padding.
+ */
+.band > :not(.cross) {
+  max-width: var(--content-max);
+  margin-inline: auto;
+  padding-inline: var(--content-pad);
 }
 
 .cross {
@@ -320,7 +363,7 @@ code,
 }
 
 .section {
-  padding: var(--sp-11) var(--sp-7);
+  padding: var(--sp-11) 0;
 }
 
 .btn {
@@ -437,15 +480,21 @@ code,
   scroll-margin-top: calc(var(--header-height) + var(--sp-4));
 }
 
-/* Tablets: full width minus 24px each side. Phones: edge to edge. */
-@media (max-width: 1100px) {
+/*
+ * Tablets and below: the frame runs edge to edge and the content column
+ * carries the gutter, so the side padding shrinks with the viewport.
+ */
+@media (max-width: 1024px) {
+  :root {
+    --content-pad: var(--sp-5);
+  }
   .frame {
     max-width: none;
-    margin-left: var(--sp-5);
-    margin-right: var(--sp-5);
+    margin-left: 0;
+    margin-right: 0;
   }
   .section {
-    padding: var(--sp-9) var(--sp-5);
+    padding: var(--sp-9) 0;
   }
   .span7,
   .span6,
@@ -460,18 +509,26 @@ code,
   }
 }
 
-@media (max-width: 560px) {
-  .frame {
-    margin-left: 0;
-    margin-right: 0;
+/* Phones: every multi-column grid collapses to a single column. */
+@media (max-width: 767px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .span12,
+  .span7,
+  .span6,
+  .span5,
+  .span4,
+  .span3 {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 639px) {
+  :root {
+    --content-pad: var(--sp-4);
   }
   .section {
-    padding: var(--sp-8) var(--sp-5);
-  }
-  .span4 {
-    grid-column: span 12;
-  }
-  .span3 {
-    grid-column: span 12;
+    padding: var(--sp-8) 0;
   }
 }

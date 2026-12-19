@@ -1,6 +1,6 @@
 .hero {
   text-align: center;
-  padding: var(--sp-10) var(--sp-7) 56px;
+  padding: var(--sp-10) 0 56px;
 }
 
 .badge {
@@ -68,7 +68,7 @@
 }
 
 .shot {
-  padding: 0 var(--sp-7) var(--sp-11);
+  padding: 0 0 var(--sp-11);
 }
 
 .strip {
@@ -76,7 +76,7 @@
   flex-wrap: wrap;
   gap: var(--sp-2) var(--sp-6);
   justify-content: center;
-  padding: var(--sp-5) var(--sp-7);
+  padding: var(--sp-5) 0;
   font-family: var(--font-mono);
   font-size: var(--fs-14);
   color: var(--muted);
@@ -92,7 +92,7 @@
 }
 
 .sectionHeading {
-  max-width: 720px;
+  max-width: var(--prose-max);
 }
 
 .sectionLede {
@@ -314,12 +314,12 @@
 .faq details p {
   color: var(--secondary);
   padding: 0 0 var(--sp-5);
-  max-width: 720px;
+  max-width: var(--prose-max);
 }
 
 .cta {
   text-align: center;
-  padding: var(--sp-11) var(--sp-7);
+  padding: var(--sp-11) 0;
 }
 
 .ctaLede {
@@ -328,19 +328,12 @@
   margin-top: var(--sp-3);
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1024px) {
   .hero {
-    padding: var(--sp-10) var(--sp-5) var(--sp-8);
+    padding: var(--sp-10) 0 var(--sp-8);
   }
   .heroTitle {
     font-size: var(--fs-56);
-  }
-  .shot,
-  .strip,
-  .cta,
-  .cellsTop {
-    padding-left: var(--sp-5);
-    padding-right: var(--sp-5);
   }
   .cell {
     border-right: 1px solid var(--guide);
@@ -366,15 +359,10 @@
   }
 }
 
-@media (max-width: 560px) {
-  .hero {
-    padding: var(--sp-8) var(--sp-5) var(--sp-8);
-  }
-  .heroTitle {
-    font-size: var(--fs-40);
-  }
-  .heroActions a {
-    width: 100%;
+/* Phones: the cells grid is a single column. */
+@media (max-width: 767px) {
+  .cells {
+    grid-template-columns: minmax(0, 1fr);
   }
   .cell,
   .cellsFour .cell {
@@ -393,5 +381,21 @@
   }
   .cells .cell:last-child {
     border-bottom: 0;
+  }
+}
+
+/* Phones: the hero heading scales with the viewport; desktop sizes unchanged. */
+@media (max-width: 639px) {
+  .heroTitle {
+    font-size: clamp(28px, 8.8vw, 56px);
+  }
+}
+
+@media (max-width: 560px) {
+  .hero {
+    padding: var(--sp-8) 0 var(--sp-8);
+  }
+  .heroActions a {
+    width: 100%;
   }
 }

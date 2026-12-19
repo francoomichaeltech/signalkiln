@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { resolveTheme, THEME_BOOT_SCRIPT, themePreferenceOf } from "./theme.ts";
+import {
+  nextThemePreference,
+  resolveTheme,
+  THEME_BOOT_SCRIPT,
+  themePreferenceOf,
+} from "./theme.ts";
 
 describe("resolveTheme", () => {
   it("follows the platform scheme for the system preference", () => {
@@ -22,6 +27,14 @@ describe("themePreferenceOf", () => {
     expect(themePreferenceOf("dark")).toBe("dark");
     expect(themePreferenceOf("banana")).toBe("system");
     expect(themePreferenceOf(null)).toBe("system");
+  });
+});
+
+describe("nextThemePreference", () => {
+  it("cycles System, Light, Dark and back to System", () => {
+    expect(nextThemePreference("system")).toBe("light");
+    expect(nextThemePreference("light")).toBe("dark");
+    expect(nextThemePreference("dark")).toBe("system");
   });
 });
 

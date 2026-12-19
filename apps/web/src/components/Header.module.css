@@ -74,6 +74,17 @@
   color: var(--text);
 }
 
+/* The compact theme button beside the menu button; same tap target and border. */
+.themeButton {
+  display: none;
+  background: none;
+  border: 0;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  color: var(--text);
+}
+
 .mobileMenu {
   display: none;
   border-top: 1px solid var(--guide);
@@ -97,14 +108,20 @@
   .right {
     display: none;
   }
+  .themeButton {
+    display: grid;
+    margin-left: auto;
+  }
   .burger {
     display: grid;
+    margin-left: 0;
   }
   .mobileMenu {
     display: block;
   }
   .inner {
     padding: 0 var(--sp-5);
+    column-gap: var(--sp-2);
   }
   .mobileMenu {
     padding-left: var(--sp-5);

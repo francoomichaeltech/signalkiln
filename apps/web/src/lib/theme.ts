@@ -26,6 +26,14 @@ export function themePreferenceOf(stored: string | null): ThemePreference {
   return "system";
 }
 
+const THEME_CYCLE: ReadonlyArray<ThemePreference> = ["system", "light", "dark"];
+
+/** The next preference in the cycle System, Light, Dark, System. Pure. */
+export function nextThemePreference(preference: ThemePreference): ThemePreference {
+  const index = THEME_CYCLE.indexOf(preference);
+  return THEME_CYCLE[(index + 1) % THEME_CYCLE.length] ?? "system";
+}
+
 /**
  * The inline script that sets data-theme on <html> before first paint, so no
  * page ever flashes the wrong theme. Pure string constant.

@@ -3,8 +3,13 @@
   border-top: 1px solid var(--guide);
 }
 
+/*
+ * The footer keeps the full frame width; its horizontal padding follows the
+ * same scale as the content column (40px, 24px up to 1024px, 16px below
+ * 640px) so its content aligns with the page content.
+ */
 .columns {
-  padding: var(--sp-10) var(--sp-7) var(--sp-9);
+  padding: var(--sp-10) var(--content-pad) var(--sp-9);
   display: grid;
   grid-template-columns: 1.4fr repeat(3, 1fr);
   gap: var(--sp-8);
@@ -49,7 +54,7 @@
 }
 
 .bar {
-  padding: var(--sp-4) var(--sp-7) var(--sp-10);
+  padding: var(--sp-4) var(--content-pad) var(--sp-10);
   display: flex;
   justify-content: space-between;
   gap: var(--sp-3);
@@ -58,23 +63,14 @@
   font-size: var(--fs-14);
 }
 
+/* Two columns on tablets; every multi-column grid collapses on phones. */
 @media (max-width: 1100px) {
-  .columns,
-  .bar {
-    padding-left: var(--sp-5);
-    padding-right: var(--sp-5);
-  }
   .columns {
     grid-template-columns: 1fr 1fr;
   }
 }
 
-@media (max-width: 560px) {
-  .columns,
-  .bar {
-    padding-left: var(--sp-5);
-    padding-right: var(--sp-5);
-  }
+@media (max-width: 767px) {
   .columns {
     grid-template-columns: 1fr;
   }

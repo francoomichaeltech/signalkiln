@@ -1,5 +1,5 @@
 .head {
-  padding: var(--sp-9) var(--sp-7) var(--sp-7);
+  padding: var(--sp-9) 0 var(--sp-7);
 }
 
 .title {
@@ -16,7 +16,7 @@
 }
 
 .blockHeading {
-  max-width: 720px;
+  max-width: var(--prose-max);
   margin-bottom: var(--sp-4);
 }
 
@@ -58,18 +58,4 @@
   margin-top: 8px;
   border-radius: 50%;
   box-shadow: inset 0 0 0 2px var(--unverified);
-}
-
-@media (max-width: 960px) {
-  .head {
-    padding-left: var(--sp-5);
-    padding-right: var(--sp-5);
-  }
-}
-
-@media (max-width: 560px) {
-  .head {
-    padding-left: var(--sp-4);
-    padding-right: var(--sp-4);
-  }
 }

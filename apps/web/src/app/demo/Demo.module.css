@@ -1,5 +1,5 @@
 .head {
-  padding: var(--sp-9) var(--sp-7) var(--sp-7);
+  padding: var(--sp-9) 0 var(--sp-7);
 }
 
 .title {
@@ -27,7 +27,7 @@
 }
 
 .detail {
-  padding: var(--sp-7) var(--sp-7) var(--sp-9);
+  padding: var(--sp-7) 0 var(--sp-9);
 }
 
 .back {
@@ -37,18 +37,8 @@
   font-weight: 500;
 }
 
-@media (max-width: 960px) {
-  .head,
-  .detail {
-    padding-left: var(--sp-5);
-    padding-right: var(--sp-5);
-  }
-}
-
 @media (max-width: 560px) {
-  .head,
-  .detail {
-    padding-left: var(--sp-4);
-    padding-right: var(--sp-4);
+  .drawer {
+    padding: var(--sp-4);
   }
 }

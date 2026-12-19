@@ -169,6 +169,16 @@
   }
 }
 
+/* Phones: the KPI row is a single column. */
+@media (max-width: 767px) {
+  .kpis {
+    grid-template-columns: 1fr;
+  }
+  .kpi:last-child {
+    border-bottom: 0;
+  }
+}
+
 @media (max-width: 560px) {
   .search {
     min-width: 0;

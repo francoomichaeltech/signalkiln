@@ -2,7 +2,39 @@
 
 SignalKiln is a GitHub Action that checks the claims in every new issue and pull request against your repository, reproduces reported bugs in a sandbox, and posts one Evidence Card, for maintainers of open-source projects.
 
-[Live website](https://signalkiln.vercel.app) · [Demo repository](https://github.com/francoomichaeltech/signalkiln-demo) · [Install guide](docs/install.md)
+[![CI](https://github.com/francoomichaeltech/signalkiln/actions/workflows/ci.yml/badge.svg)](https://github.com/francoomichaeltech/signalkiln/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/francoomichaeltech/signalkiln)](https://github.com/francoomichaeltech/signalkiln/releases)
+[![License](https://img.shields.io/github/license/francoomichaeltech/signalkiln)](LICENSE)
+
+[Website](https://signalkiln.vercel.app) · [Live demo](https://signalkiln.vercel.app/demo) · [Results](https://signalkiln.vercel.app/results) · [GitHub Marketplace](https://github.com/marketplace/actions/signalkiln) · [Install guide](docs/install.md)
+
+![Evidence Card for issue 7 on signalkiln-demo: Claims, Already fixed, Duplicate and Reproduction checks with their statuses, evidence, models and costs](docs/images/evidence-card.png)
+
+## Table of contents
+
+- [Why](#why)
+- [What you get](#what-you-get)
+- [Quick start](#quick-start)
+- [How it works](#how-it-works)
+- [Checks](#checks)
+- [What appears on GitHub](#what-appears-on-github)
+- [Results](#results)
+- [Cost](#cost)
+- [Configuration](#configuration)
+- [Limitations](#limitations)
+- [Roadmap](#roadmap)
+- [Contributing](#contributing)
+- [Security](#security)
+- [How this was built](#how-this-was-built)
+- [License](#license)
+
+## Why
+
+Plausible issues and pull requests now arrive faster than volunteers can verify them, and triaging them takes hours maintainers do not have:
+
+- "Has basically made the security list almost entirely unmanageable, with enormous duplication." — Linus Torvalds, CNX Software, December 2, 2026.
+- "20 to 50 reports in a week could be a full day just reviewing." — RubyGems maintainers, LeadDev, February 17, 2026.
+- Make "the LLM+reporter do a larger share of the work to reduce the time spent triaging." — Willy Tarreau, The Register, April 6, 2026.
 
 ## What you get
 
@@ -16,40 +48,6 @@ SignalKiln keeps one Evidence Card comment on each issue and pull request. Every
 | Reproduction  | Verified   | reported tag 23.9.1; HEAD 316fa27; reported last line BUG_PRESENT; HEAD last line BUG_PRESENT; reproduces on reported tag and on HEAD; script accepted on attempt 2 of 3                                          | `deepseek-v4p1-flash-1214-ultrafast` | $0.0213 |
 
 Summary: 3 claims verified at 23.9.1. Labels: `verified-repro`.
-
-## Why
-
-Plausible issues and pull requests now arrive faster than volunteers can verify them, and triaging them takes hours maintainers do not have:
-
-- "Has basically made the security list almost entirely unmanageable, with enormous duplication." — Linus Torvalds, CNX Software, December 2, 2026.
-- "20 to 50 reports in a week could be a full day just reviewing." — RubyGems maintainers, LeadDev, February 17, 2026.
-- Make "the LLM+reporter do a larger share of the work to reduce the time spent triaging." — Willy Tarreau, The Register, April 6, 2026.
-
-## How it works
-
-The model proposes. Code decides.
-
-1. An item arrives: a new or edited issue, or a pull request, starts the workflow in your repository.
-2. The model proposes: it lists the claims, picks candidate fixes and duplicates, and writes a short reproduction script.
-3. Code verifies: searches, git history, exit codes, and test results decide each status. Nothing else can.
-4. One card is posted: the same comment is edited on every run, with labels only from checks that proved them.
-
-| Lane          | Events                     | Holds                                                                                         | Never                                                      |
-| ------------- | -------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Trusted job   | `issues`, `workflow_run`   | The model key                                                                                 | Never checks out or runs pull request code                 |
-| Untrusted job | `pull_request`             | No secrets, a read-only token, network disabled, memory and time limits                       | Never sees the model key                                   |
-| Handoff       | Artifact between the lanes | A JSON result capped at 64 KB, schema-checked, matched to the open pull request's head commit | Never accepted for another commit or a closed pull request |
-
-## Checks
-
-| Check                  | Model proposes                                          | Code decides                                                                                             | Languages    |
-| ---------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------ |
-| Claim check            | Files, symbols, flags and versions with verbatim quotes | Looks each one up at the version the reporter used                                                       | Any language |
-| Already fixed          | Candidate commits and matching quotes                   | Searches commits after the reported release and verifies both quotes                                     | Any language |
-| Duplicates             | An earlier issue and matching quotes                    | Verifies both quotes and the match rule; nothing is closed                                               | Any language |
-| Reproduction           | A script that embeds the reporter's input verbatim      | Validates the script, runs it on the reported tag and on HEAD with the network off, and reads the marker | Python       |
-| Pull request integrity | Nothing; no model is called                             | Runs the change's tests before and after and audits the diff for weakened tests                          | Python       |
-| Ask-back               | One question asking for the missing evidence            | Adds it to the card once                                                                                 | Any language |
 
 ## Quick start
 
@@ -91,6 +89,32 @@ jobs:
 ```
 
 The full files for the issue workflow, the pull request integrity workflow and the report workflow are in [docs/install.md](docs/install.md).
+
+## How it works
+
+The model proposes. Code decides.
+
+1. An item arrives: a new or edited issue, or a pull request, starts the workflow in your repository.
+2. The model proposes: it lists the claims, picks candidate fixes and duplicates, and writes a short reproduction script.
+3. Code verifies: searches, git history, exit codes, and test results decide each status. Nothing else can.
+4. One card is posted: the same comment is edited on every run, with labels only from checks that proved them.
+
+| Lane          | Events                     | Holds                                                                                         | Never                                                      |
+| ------------- | -------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Trusted job   | `issues`, `workflow_run`   | The model key                                                                                 | Never checks out or runs pull request code                 |
+| Untrusted job | `pull_request`             | No secrets, a read-only token, network disabled, memory and time limits                       | Never sees the model key                                   |
+| Handoff       | Artifact between the lanes | A JSON result capped at 64 KB, schema-checked, matched to the open pull request's head commit | Never accepted for another commit or a closed pull request |
+
+## Checks
+
+| Check                  | Model proposes                                          | Code decides                                                                                             | Languages    |
+| ---------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------ |
+| Claim check            | Files, symbols, flags and versions with verbatim quotes | Looks each one up at the version the reporter used                                                       | Any language |
+| Already fixed          | Candidate commits and matching quotes                   | Searches commits after the reported release and verifies both quotes                                     | Any language |
+| Duplicates             | An earlier issue and matching quotes                    | Verifies both quotes and the match rule; nothing is closed                                               | Any language |
+| Reproduction           | A script that embeds the reporter's input verbatim      | Validates the script, runs it on the reported tag and on HEAD with the network off, and reads the marker | Python       |
+| Pull request integrity | Nothing; no model is called                             | Runs the change's tests before and after and audits the diff for weakened tests                          | Python       |
+| Ask-back               | One question asking for the missing evidence            | Adds it to the card once                                                                                 | Any language |
 
 ## What appears on GitHub
 
@@ -175,45 +199,22 @@ Not built yet. These are plans, not features:
 - Reproduction for more languages.
 - Larger evaluation sets.
 
-## Development
+## Contributing
 
-Requires Node.js 22 or later and pnpm. From the repository root:
+Contributions are welcome; read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the main scripts, how to add a check or a reproduction language, and the commit rules.
+Bug fixes start with a failing test, and every change must pass `pnpm typecheck`, `pnpm lint` and `pnpm test`.
+By contributing you agree that your changes are licensed under Apache-2.0.
 
-```
-pnpm install
-```
+## Security
 
-Main scripts:
-
-| Script              | What it does                                                             |
-| ------------------- | ------------------------------------------------------------------------ |
-| `pnpm typecheck`    | Type-checks every package and the website                                |
-| `pnpm lint`         | Runs Biome over the repository                                           |
-| `pnpm test`         | Runs the Vitest suite                                                    |
-| `pnpm build:action` | Bundles the action to `dist/index.cjs`                                   |
-| `pnpm data:sync`    | Refreshes the website data from the demo repository and the eval results |
-| `pnpm web:dev`      | Runs the website in development                                          |
-| `pnpm web:build`    | Builds the static website to `apps/web/out`                              |
-| `pnpm web:check`    | Builds the website and runs the post-build checks                        |
-
-Repository layout:
-
-- `packages/core`: card records, claims, duplicate and fix verification, reproduction validation, schemas
-- `packages/llm`: the OpenAI-compatible client
-- `packages/action`: the GitHub Action entry points, checks, and sandboxed reproduction
-- `packages/replay`: replay data export
-- `packages/eval`: replay evaluations
-- `packages/dashboard-data`: snapshot and eval data sync
-- `apps/web`: the static website
-- `eval`: ground truth, committed results and [eval/README.md](eval/README.md)
-- `docs`: the [install guide](docs/install.md)
-- `scripts`: smoke checks
-- `action.yml`, `dist/index.cjs`: the action definition and its bundle
+Report vulnerabilities privately through the repository Security tab ("Report a vulnerability"), not in public issues; see [SECURITY.md](SECURITY.md).
 
 ## How this was built
 
-Written in December 2026. Most of the code was written with Claude Code running on Fireworks Nexus Auto (open-weight models); some later parts were written with another AI coding assistant. Architecture, security decisions and every change were reviewed and committed by the maintainer. An earlier SignalKiln concept (an HTML mock-up and a written plan) existed before this work and was used only as prior notes.
+SignalKiln was built by one developer for the Fireworks Ultra-fast Buildathon (December 2026) with AI assistance, disclosed here as the event rules require. Most of the code was written by Claude Code running on Fireworks Nexus Auto, which routes to open-weight models. On December 17 and 18, while Nexus credits were low, another AI coding assistant wrote parts of the user interface and internal plumbing. Planning, specifications and code review were done with an AI chat assistant. The author directed the work, made the design and security decisions, reviewed every change and ran the full test suite before each commit. The first commit in this repository is 8d2d7ab on 2026-12-16.
+
+An earlier static HTML concept and plan named SignalKiln existed before the event; no code from it is used in this repository.
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+Apache-2.0: you may use, modify and distribute this project, including commercially, as long as you keep the license and notices. See [LICENSE](LICENSE).

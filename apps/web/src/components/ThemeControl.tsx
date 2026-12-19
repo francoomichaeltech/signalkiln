@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import {
+  nextThemePreference,
   resolveTheme,
   THEME_STORAGE_KEY,
   type ThemePreference,
@@ -14,6 +15,12 @@ const OPTIONS: ReadonlyArray<{ readonly value: ThemePreference; readonly label: 
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
 ];
+
+const LABELS: Readonly<Record<ThemePreference, string>> = {
+  system: "System",
+  light: "Light",
+  dark: "Dark",
+};
 
 function ThemeIcon({ value }: { readonly value: ThemePreference }) {
   if (value === "light") {
@@ -59,19 +66,54 @@ function ThemeIcon({ value }: { readonly value: ThemePreference }) {
   );
 }
 
-/**
- * The three-way theme control: System follows prefers-color-scheme and reacts
- * to changes, Light and Dark pin the choice, and the choice is stored in
- * localStorage. The inline boot script applies the stored theme before paint.
+/*
+ * One theme preference shared by the desktop segmented control and the mobile
+ * cycle button, which are both mounted (one is hidden by the header styles at
+ * any width). The store lives at module scope so both controls always show
+ * the same mode; System follows prefers-color-scheme and reacts to changes,
+ * Light and Dark pin the choice, and the choice is stored in localStorage.
+ * The inline boot script applies the stored theme before paint.
  */
-export default function ThemeControl() {
-  const [preference, setPreference] = useState<ThemePreference>("system");
+let currentPreference: ThemePreference = "system";
+const listeners = new Set<() => void>();
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function getSnapshot(): ThemePreference {
+  return currentPreference;
+}
+
+function getServerSnapshot(): ThemePreference {
+  return "system";
+}
+
+function setPreference(value: ThemePreference, persist: boolean): void {
+  currentPreference = value;
+  if (persist) {
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, value);
+    } catch {
+      // Storage can be blocked; the choice still applies for this page view.
+    }
+  }
+  for (const listener of listeners) {
+    listener();
+  }
+}
+
+function useThemePreference(): ThemePreference {
+  const preference = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
   useEffect(() => {
     try {
-      setPreference(themePreferenceOf(window.localStorage.getItem(THEME_STORAGE_KEY)));
+      setPreference(themePreferenceOf(window.localStorage.getItem(THEME_STORAGE_KEY)), false);
     } catch {
-      setPreference("system");
+      setPreference("system", false);
     }
   }, []);
 
@@ -88,15 +130,12 @@ export default function ThemeControl() {
     return () => media.removeEventListener("change", apply);
   }, [preference]);
 
-  const choose = (value: ThemePreference) => {
-    setPreference(value);
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, value);
-    } catch {
-      // Storage can be blocked; the choice still applies for this page view.
-    }
-  };
+  return preference;
+}
 
+/** The desktop three-way theme control. Hidden on mobile by the header. */
+export default function ThemeControl() {
+  const preference = useThemePreference();
   return (
     <fieldset className={styles.group} aria-label="Theme">
       {OPTIONS.map((option) => (
@@ -107,11 +146,32 @@ export default function ThemeControl() {
           aria-pressed={preference === option.value}
           aria-label={`Theme: ${option.label}`}
           title={option.label}
-          onClick={() => choose(option.value)}
+          onClick={() => setPreference(option.value, true)}
         >
           <ThemeIcon value={option.value} />
         </button>
       ))}
     </fieldset>
+  );
+}
+
+/**
+ * The compact theme button for the mobile header: one icon button that cycles
+ * System, Light and Dark, showing the icon of the current preference. Its
+ * label names the current mode and the next one.
+ */
+export function MobileThemeControl({ className }: { readonly className?: string | undefined }) {
+  const preference = useThemePreference();
+  const next = nextThemePreference(preference);
+  return (
+    <button
+      type="button"
+      className={className}
+      aria-label={`Theme: ${LABELS[preference]}. Switch to ${LABELS[next]}`}
+      title={`Theme: ${LABELS[preference]}`}
+      onClick={() => setPreference(next, true)}
+    >
+      <ThemeIcon value={preference} />
+    </button>
   );
 }

@@ -57,6 +57,9 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
   color: var(--secondary);
   font-size: var(--fs-15);
 }
@@ -108,5 +111,12 @@
   }
   .attr {
     text-align: left;
+  }
+}
+
+/* Phones: the record title scales with the viewport; desktop sizes unchanged. */
+@media (max-width: 639px) {
+  .title {
+    font-size: clamp(20px, 6.6vw, 44px);
   }
 }

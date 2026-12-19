@@ -198,7 +198,38 @@ for (const file of sourceFiles) {
   }
 }
 
-// 6. Metadata files exist.
+// 6. Every exported page declares a mobile viewport, so narrow devices lay
+// out at their own width instead of a zoomed-out desktop frame.
+for (const file of htmlFiles) {
+  const html = readFileSync(file, "utf8");
+  const pageName = relative(OUT_DIR, file);
+  if (!/<meta name="viewport" content="width=device-width/.test(html)) {
+    problem(
+      `${pageName}: the viewport meta tag is missing. Export a viewport with width=device-width so phones render at their own width.`,
+    );
+  }
+}
+
+// 7. The page frame stays fluid: no rule targeting the frame may fix its
+// width or minimum width at 1280px, or narrow viewports scroll sideways.
+for (const file of cssFiles) {
+  const text = readFileSync(file, "utf8");
+  const pageName = relative(OUT_DIR, file);
+  for (const match of text.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const selector = match[1] ?? "";
+    const declarations = match[2] ?? "";
+    if (!/\.frame\b/.test(selector)) {
+      continue;
+    }
+    if (/(?:^|;)\s*(?:min-)?width:\s*1280px/.test(declarations)) {
+      problem(
+        `${pageName}: rule "${selector.trim()}" fixes the page frame's width or min-width at 1280px. Keep the frame fluid with max-width so narrow screens never scroll sideways.`,
+      );
+    }
+  }
+}
+
+// 8. Metadata files exist.
 for (const file of ["sitemap.xml", "robots.txt", "icon.svg", "favicon-32.png", "favicon-180.png"]) {
   if (!existsSync(join(OUT_DIR, file))) {
     problem(`out/${file} is missing. Run pnpm web:build again.`);

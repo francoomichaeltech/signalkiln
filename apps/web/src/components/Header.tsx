@@ -6,7 +6,7 @@ import { REPOSITORY_URL } from "@/lib/content";
 import styles from "./Header.module.css";
 import SiteLink from "./Link";
 import Mark from "./Mark";
-import ThemeControl from "./ThemeControl";
+import ThemeControl, { MobileThemeControl } from "./ThemeControl";
 
 const NAV_LINKS: ReadonlyArray<{ readonly href: string; readonly label: string }> = [
   { href: "/", label: "Product" },
@@ -74,6 +74,7 @@ export default function Header() {
             Install
           </SiteLink>
         </div>
+        <MobileThemeControl className={styles.themeButton} />
         <button
           type="button"
           className={styles.burger}
