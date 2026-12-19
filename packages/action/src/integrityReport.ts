@@ -1,5 +1,5 @@
 import type { CheckStatus } from "@signalkiln/core";
-import type { EvidenceCard } from "@signalkiln/core/card";
+import { decideLabels, type EvidenceCard } from "@signalkiln/core/card";
 import { renderModelAndCost } from "@signalkiln/core/cardMarkdown";
 import { decideIntegrityStatus } from "@signalkiln/core/integrity";
 import {
@@ -158,7 +158,13 @@ export function buildIntegrityEvidenceCard(
       },
     ],
     summary: row.evidence,
-    labels: row.weakened ? ["weakened-tests"] : [],
+    labels: decideLabels([
+      {
+        id: "integrity",
+        status: row.checkStatus,
+        label: row.weakened ? "weakened-tests" : null,
+      },
+    ]),
     askBack: null,
   };
 }

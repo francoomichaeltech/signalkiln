@@ -9,9 +9,11 @@ import {
   buildEvidenceCard,
   type ClaimsCheckInput,
   type DuplicateCheckInput,
+  decideLabels,
   type FixedCheckInput,
+  type LabelCheckResult,
 } from "@signalkiln/core/card";
-import { renderModelAndCost } from "@signalkiln/core/cardMarkdown";
+import { renderLabelsLine, renderModelAndCost } from "@signalkiln/core/cardMarkdown";
 import {
   buildEvidenceCardRecord,
   type CardRecordCheck,
@@ -985,9 +987,41 @@ export interface ReproFinalRecordInput {
 }
 
 /**
+ * Rebuilds the label-relevant check results of a previous card record for the
+ * checks finalize does not change. Those check results, and the labels they
+ * proved, are the same as in the check job, which decided them with
+ * decideLabels. Pure.
+ */
+function previousLabelResults(previous: EvidenceCardRecord): LabelCheckResult[] {
+  const results: LabelCheckResult[] = [];
+  for (const check of previous.checks) {
+    if (check.id === "reproduction") {
+      continue;
+    }
+    let label: string | null = null;
+    if (check.id === "claims" && previous.labels.includes("claims-unverified")) {
+      label = "claims-unverified";
+    } else if (check.id === "already-fixed") {
+      label =
+        previous.labels.find(
+          (candidate) => candidate === "fixed-unreleased" || candidate.startsWith("likely-fixed:"),
+        ) ?? null;
+    } else if (check.id === "duplicate" && check.status === "verified") {
+      label = "duplicate-candidate";
+    } else if (check.id === "integrity" && previous.labels.includes("weakened-tests")) {
+      label = "weakened-tests";
+    }
+    results.push({ id: check.id, status: check.status, label });
+  }
+  return results;
+}
+
+/**
  * Builds the card record for a finalized reproduction: the previous record
  * with its reproduction check replaced, or a fresh record holding only the
- * reproduction check when the card had no readable record. Pure.
+ * reproduction check when the card had no readable record. The labels are
+ * decided with decideLabels from the final set of check results, so the
+ * record, the card's Labels line and the applied issue labels agree. Pure.
  */
 export function reproFinalRecord(input: ReproFinalRecordInput): EvidenceCardRecord {
   const reproductionCheck: CardRecordCheck = {
@@ -998,7 +1032,14 @@ export function reproFinalRecord(input: ReproFinalRecordInput): EvidenceCardReco
     costUsd: input.plan.costUsd,
     attemptsUsed: input.plan.attemptsUsed,
   };
-  const resultLabels = input.result.label === null ? [] : [input.result.label];
+  const reproductionResult: LabelCheckResult = {
+    id: "reproduction",
+    status: input.result.status,
+    label:
+      input.result.status === "verified" && input.result.label === "verified-repro"
+        ? "verified-repro"
+        : null,
+  };
   if (input.previous === null) {
     return {
       version: 1,
@@ -1010,10 +1051,11 @@ export function reproFinalRecord(input: ReproFinalRecordInput): EvidenceCardReco
       updatedAt: input.updatedAt,
       checks: [reproductionCheck],
       summary: "",
-      labels: resultLabels,
+      labels: [...decideLabels([reproductionResult])],
       truncated: false,
     };
   }
+  const labels = [...decideLabels([...previousLabelResults(input.previous), reproductionResult])];
   return {
     ...input.previous,
     updatedAt: input.updatedAt,
@@ -1021,7 +1063,7 @@ export function reproFinalRecord(input: ReproFinalRecordInput): EvidenceCardReco
       ...input.previous.checks.filter((check) => check.id !== "reproduction"),
       reproductionCheck,
     ],
-    labels: [...new Set([...input.previous.labels, ...resultLabels])],
+    labels,
     truncated: false,
   };
 }
@@ -1270,7 +1312,7 @@ async function dispatchFinalizeMode(githubToken: string): Promise<void> {
     owner,
     repo,
     issueNumber: issue.number,
-    markdown: `<!-- signalkiln:evidence-card v1 -->\n### Reproduction\n\nStatus: ${result.status}\nReason: ${result.reason}\n${renderCardRecordComment(cardRecord)}\n`,
+    markdown: `<!-- signalkiln:evidence-card v1 -->\n### Reproduction\n\nStatus: ${result.status}\nReason: ${result.reason}\n\n${renderLabelsLine(cardRecord.labels)}\n${renderCardRecordComment(cardRecord)}\n`,
     rowTitle: "Reproduction",
     row,
     cardRecord,
@@ -1279,7 +1321,7 @@ async function dispatchFinalizeMode(githubToken: string): Promise<void> {
     owner,
     repo,
     issueNumber: issue.number,
-    labels: result.label === null ? [] : [result.label],
+    labels: cardRecord.labels,
   });
 }
 

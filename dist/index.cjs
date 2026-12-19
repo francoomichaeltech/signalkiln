@@ -66107,6 +66107,34 @@ function isManagedLabel(label) {
 var CLAIMS_CHECK_ID = "claims";
 var FIXED_CHECK_ID = "already-fixed";
 var DUPLICATE_CHECK_ID = "duplicate";
+var LABEL_CHECK_ORDER = [
+  CLAIMS_CHECK_ID,
+  FIXED_CHECK_ID,
+  DUPLICATE_CHECK_ID,
+  "reproduction",
+  "integrity"
+];
+function decideLabels(results) {
+  const byId = new Map(results.map((result) => [result.id, result]));
+  const labels = [];
+  for (const id of LABEL_CHECK_ORDER) {
+    const label = byId.get(id)?.label ?? null;
+    if (label !== null) {
+      labels.push(label);
+    }
+  }
+  const claims = byId.get(CLAIMS_CHECK_ID);
+  const fixed = byId.get(FIXED_CHECK_ID);
+  const duplicate = byId.get(DUPLICATE_CHECK_ID);
+  if (claims !== void 0 && fixed !== void 0 && duplicate !== void 0) {
+    const nothingVerified = claims.status !== "verified" && fixed.status !== "verified" && duplicate.status !== "verified";
+    const nothingFailed = claims.status !== "failed";
+    if (nothingVerified && nothingFailed && labels.length === 0) {
+      labels.push("needs-evidence");
+    }
+  }
+  return labels;
+}
 function countByStatus(claims, status) {
   return claims.filter((claim2) => claim2.status === status).length;
 }
@@ -66296,29 +66324,37 @@ function buildEvidenceCard(input2) {
   const duplicateVerified = input2.duplicate.ran && input2.duplicate.verified;
   const reproductionVerified = input2.reproduction?.ran === true && input2.reproduction.status === "verified";
   const integrityWeakened = input2.integrity?.ran === true && input2.integrity.weakened;
-  const labels = [];
-  if (claimsUnverified) {
-    labels.push("claims-unverified");
-  }
-  if (fixedVerified && input2.fixed.commit !== null) {
-    labels.push(
-      input2.fixed.releaseTag === null ? "fixed-unreleased" : `likely-fixed:${input2.fixed.releaseTag}`
-    );
-  }
-  if (duplicateVerified) {
-    labels.push("duplicate-candidate");
-  }
-  if (reproductionVerified && input2.reproduction?.label === "verified-repro") {
-    labels.push("verified-repro");
-  }
-  if (integrityWeakened) {
-    labels.push("weakened-tests");
-  }
-  const nothingVerified = claimsVerifiedCount === 0 && !fixedVerified && !duplicateVerified;
-  const nothingFailed = claimsStatus !== "failed";
-  if (nothingVerified && nothingFailed && labels.length === 0) {
-    labels.push("needs-evidence");
-  }
+  const labels = decideLabels([
+    {
+      id: CLAIMS_CHECK_ID,
+      status: claimsStatus,
+      label: claimsUnverified ? "claims-unverified" : null
+    },
+    {
+      id: FIXED_CHECK_ID,
+      status: fixedVerified ? "verified" : "unverified",
+      label: fixedVerified && input2.fixed.commit !== null ? input2.fixed.releaseTag === null ? "fixed-unreleased" : `likely-fixed:${input2.fixed.releaseTag}` : null
+    },
+    {
+      id: DUPLICATE_CHECK_ID,
+      status: duplicateVerified ? "verified" : "unverified",
+      label: duplicateVerified ? "duplicate-candidate" : null
+    },
+    ...input2.reproduction === void 0 ? [] : [
+      {
+        id: "reproduction",
+        status: input2.reproduction.status,
+        label: reproductionVerified && input2.reproduction.label === "verified-repro" ? "verified-repro" : null
+      }
+    ],
+    ...input2.integrity === void 0 ? [] : [
+      {
+        id: "integrity",
+        status: input2.integrity.status,
+        label: integrityWeakened ? "weakened-tests" : null
+      }
+    ]
+  ]);
   return {
     item: input2.item,
     checks: [
@@ -66495,6 +66531,10 @@ function renderCheckRow(check2, options) {
   const attribution = renderModelAndCost(check2.servedModel, check2.costUsd);
   return `| ${neutralizeText(check2.title)} | ${status} | ${evidence} | ${attribution.model} | ${attribution.cost} |`;
 }
+function renderLabelsLine(labels) {
+  const rendered = labels.length === 0 ? "none" : labels.map((label) => codeSpan(label)).join(", ");
+  return `**Labels:** ${rendered}`;
+}
 function renderCardMarkdown(card, options) {
   const itemKind = card.item.kind === "pr" ? "PR" : "issue";
   const lines = [
@@ -66511,8 +66551,7 @@ function renderCardMarkdown(card, options) {
   lines.push("");
   lines.push(`**Summary:** ${neutralizeText(card.summary)}`);
   lines.push("");
-  const labels = card.labels.length === 0 ? "none" : card.labels.map((label) => codeSpan(label)).join(", ");
-  lines.push(`**Labels:** ${labels}`);
+  lines.push(renderLabelsLine(card.labels));
   if (card.askBack !== null) {
     lines.push("");
     lines.push(`**Question for the reporter:** ${neutralizeText(card.askBack)}`);
@@ -68454,6 +68493,7 @@ ${input2.row}
 SignalKiln reports evidence only`
   );
   if (input2.cardRecord !== void 0) {
+    updated = replaceLabelsLine(updated, input2.cardRecord.labels);
     updated = replaceRecordComment(updated, input2.cardRecord);
   }
   await client.issues.updateComment({
@@ -68462,6 +68502,23 @@ SignalKiln reports evidence only`
     comment_id: existing.id,
     body: updated
   });
+}
+function replaceLabelsLine(body, labels) {
+  const line = renderLabelsLine(labels);
+  const pattern = /^\*\*Labels:\*\*[^\n]*/m;
+  if (pattern.test(body)) {
+    return body.replace(pattern, () => line);
+  }
+  const footer = /\nSignalKiln reports evidence only/;
+  if (footer.test(body)) {
+    return body.replace(footer, () => `
+${line}
+
+SignalKiln reports evidence only`);
+  }
+  return `${body.replace(/\n*$/, "")}
+${line}
+`;
 }
 function replaceRecordComment(body, record2) {
   const comment = renderCardRecordComment(record2);
@@ -68722,7 +68779,13 @@ function buildIntegrityEvidenceCard(prNumber, integrity) {
       }
     ],
     summary: row.evidence,
-    labels: row.weakened ? ["weakened-tests"] : [],
+    labels: decideLabels([
+      {
+        id: "integrity",
+        status: row.checkStatus,
+        label: row.weakened ? "weakened-tests" : null
+      }
+    ]),
     askBack: null
   };
 }
@@ -69976,6 +70039,28 @@ function formatFinalizeReproRow(plan, result) {
   const attribution = renderModelAndCost(plan.servedModel, plan.costUsd);
   return `| Reproduction | ${result.status === "verified" ? "Verified" : "Unverified"} | ${reproEvidenceText(plan, result)} | ${attribution.model} | ${attribution.cost} |`;
 }
+function previousLabelResults(previous) {
+  const results = [];
+  for (const check2 of previous.checks) {
+    if (check2.id === "reproduction") {
+      continue;
+    }
+    let label = null;
+    if (check2.id === "claims" && previous.labels.includes("claims-unverified")) {
+      label = "claims-unverified";
+    } else if (check2.id === "already-fixed") {
+      label = previous.labels.find(
+        (candidate) => candidate === "fixed-unreleased" || candidate.startsWith("likely-fixed:")
+      ) ?? null;
+    } else if (check2.id === "duplicate" && check2.status === "verified") {
+      label = "duplicate-candidate";
+    } else if (check2.id === "integrity" && previous.labels.includes("weakened-tests")) {
+      label = "weakened-tests";
+    }
+    results.push({ id: check2.id, status: check2.status, label });
+  }
+  return results;
+}
 function reproFinalRecord(input2) {
   const reproductionCheck = {
     id: "reproduction",
@@ -69985,7 +70070,11 @@ function reproFinalRecord(input2) {
     costUsd: input2.plan.costUsd,
     attemptsUsed: input2.plan.attemptsUsed
   };
-  const resultLabels = input2.result.label === null ? [] : [input2.result.label];
+  const reproductionResult = {
+    id: "reproduction",
+    status: input2.result.status,
+    label: input2.result.status === "verified" && input2.result.label === "verified-repro" ? "verified-repro" : null
+  };
   if (input2.previous === null) {
     return {
       version: 1,
@@ -69997,10 +70086,11 @@ function reproFinalRecord(input2) {
       updatedAt: input2.updatedAt,
       checks: [reproductionCheck],
       summary: "",
-      labels: resultLabels,
+      labels: [...decideLabels([reproductionResult])],
       truncated: false
     };
   }
+  const labels = [...decideLabels([...previousLabelResults(input2.previous), reproductionResult])];
   return {
     ...input2.previous,
     updatedAt: input2.updatedAt,
@@ -70008,7 +70098,7 @@ function reproFinalRecord(input2) {
       ...input2.previous.checks.filter((check2) => check2.id !== "reproduction"),
       reproductionCheck
     ],
-    labels: [.../* @__PURE__ */ new Set([...input2.previous.labels, ...resultLabels])],
+    labels,
     truncated: false
   };
 }
@@ -70226,6 +70316,8 @@ async function dispatchFinalizeMode(githubToken) {
 
 Status: ${result.status}
 Reason: ${result.reason}
+
+${renderLabelsLine(cardRecord.labels)}
 ${renderCardRecordComment(cardRecord)}
 `,
     rowTitle: "Reproduction",
@@ -70236,7 +70328,7 @@ ${renderCardRecordComment(cardRecord)}
     owner,
     repo,
     issueNumber: issue2.number,
-    labels: result.label === null ? [] : [result.label]
+    labels: cardRecord.labels
   });
 }
 async function main() {

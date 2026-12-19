@@ -3,12 +3,19 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import type { ClaimsCheckInput, DuplicateCheckInput, FixedCheckInput } from "@signalkiln/core/card";
+import { buildEvidenceCard } from "@signalkiln/core/card";
 import type { EvidenceCardRecord } from "@signalkiln/core/cardRecord";
+import {
+  buildEvidenceCardRecord,
+  cardRecordFromComment,
+  renderCardComment,
+} from "@signalkiln/core/cardRecord";
 import type { Claim } from "@signalkiln/core/claims";
 import { compactReport } from "@signalkiln/core/claims";
 import type { LlmClient } from "@signalkiln/llm";
 import { describe, expect, it, vi } from "vitest";
-import type { GitHubIssueClient } from "./github/card.ts";
+import { type GitHubIssueClient, replaceCardRow } from "./github/card.ts";
 import type { ReproLaneResult, ReproPlan } from "./modes.ts";
 import { createReproScriptRequest, REPRO_SCRIPT_MAX_TOKENS } from "./reproRequest.ts";
 import {
@@ -385,5 +392,349 @@ describe("trusted run", () => {
     });
     expect(result.status).toBe("unverified");
     expect(client.issues.createComment).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("finalize keeps the card labels, the record labels and the applied labels in step", () => {
+  const headSha = "316fa27e3f5a4b1c2d3e4f5061728394a5b6c7d8";
+
+  function labelsFromCard(body: string): string[] {
+    const match = /^\*\*Labels:\*\* (.*)$/m.exec(body);
+    const text = match?.[1] ?? "";
+    if (text === "none") {
+      return [];
+    }
+    return text.split(", ").map((label) => label.replace(/^`+|`+$/g, ""));
+  }
+
+  function checkJobCard(
+    overrides: {
+      readonly claims?: ClaimsCheckInput;
+      readonly fixed?: FixedCheckInput;
+      readonly duplicate?: DuplicateCheckInput;
+    } = {},
+  ): { readonly body: string; readonly record: EvidenceCardRecord } {
+    const card = buildEvidenceCard({
+      item: { number: 7, kind: "issue" },
+      claims: overrides.claims ?? {
+        ran: true,
+        reason: null,
+        ref: "23.9.1",
+        claims: [
+          {
+            kind: "version",
+            value: "23.9.1",
+            status: "verified",
+            reason: "Verified 23.9.1.",
+            checkable: true,
+            path: "23.9.1",
+            line: null,
+          },
+        ],
+        servedModel: "deepseek-v4p1-flash-1214-ultrafast",
+        costUsd: 0.0016,
+      },
+      fixed: overrides.fixed ?? {
+        ran: true,
+        reason: null,
+        verified: false,
+        commit: null,
+        releaseTag: null,
+        servedModel: "deepseek-v4p1-flash-1214-ultrafast",
+        costUsd: 0.0088,
+      },
+      duplicate: overrides.duplicate ?? {
+        ran: true,
+        reason: null,
+        verified: false,
+        duplicateOf: null,
+        servedModel: "glm-5p3",
+        costUsd: 0.0009,
+      },
+      reproduction: {
+        ran: false,
+        reason: "pending",
+        status: "unverified",
+        label: null,
+        planned: true,
+        attemptsUsed: 2,
+        reportedTag: "23.9.1",
+        headSha,
+        servedModel: "deepseek-v4p1-flash-1214-ultrafast",
+        costUsd: 0.0213,
+      },
+    });
+    const record = buildEvidenceCardRecord({
+      card,
+      repository: "owner/name",
+      title: "Black 23.9.1 reformat already clean code expression and creates a line too long",
+      url: "https://github.com/owner/name/issues/7",
+      updatedAt: "2026-12-18T11:00:00Z",
+    });
+    const body = renderCardComment(
+      card,
+      { repoUrl: "https://github.com/owner/name", ref: "23.9.1" },
+      record,
+    );
+    return { body, record };
+  }
+
+  function finalizeResult(overrides: Partial<ReproLaneResult> = {}): ReproLaneResult {
+    return {
+      issueNumber: 7,
+      headSha,
+      reportedTag: "23.9.1",
+      reported: { exitCode: 0, lastLine: "BUG_PRESENT", markerCount: 1 },
+      head: { exitCode: 0, lastLine: "BUG_PRESENT", markerCount: 1 },
+      status: "verified",
+      reason: "reproduces on reported tag and on HEAD",
+      label: "verified-repro",
+      ...overrides,
+    };
+  }
+
+  async function finalizeUpdate(
+    previousBody: string,
+    previousRecord: EvidenceCardRecord | null,
+    result: ReproLaneResult,
+  ): Promise<{ readonly body: string; readonly record: EvidenceCardRecord }> {
+    const plan = reproPlan({ issueNumber: 7, headSha, reportedTag: "23.9.1", attemptsUsed: 2 });
+    const record = reproFinalRecord({
+      previous: previousRecord,
+      repository: "owner/name",
+      issueNumber: 7,
+      title: "Black 23.9.1 reformat already clean code expression and creates a line too long",
+      url: "https://github.com/owner/name/issues/7",
+      updatedAt: "2026-12-18T12:00:00Z",
+      plan,
+      result,
+    });
+    const client = githubClient();
+    client.issues.listComments = vi.fn(async () => ({
+      data: [{ id: 31, body: previousBody, user: { login: "signalkiln-bot" } }],
+    }));
+    await replaceCardRow(client, {
+      owner: "owner",
+      repo: "repo",
+      issueNumber: 7,
+      markdown: "<!-- signalkiln:evidence-card v1 -->\nfallback",
+      rowTitle: "Reproduction",
+      row: formatFinalizeReproRow(plan, result),
+      cardRecord: record,
+    });
+    const body = vi.mocked(client.issues.updateComment).mock.calls[0]?.[0]?.body ?? "";
+    return { body, record };
+  }
+
+  it("turns the Labels line to verified-repro when finalize verifies Reproduction with BUG_PRESENT", async () => {
+    const checkJob = checkJobCard();
+    expect(labelsFromCard(checkJob.body)).toEqual([]);
+
+    const { body, record } = await finalizeUpdate(checkJob.body, checkJob.record, finalizeResult());
+
+    expect(body).toContain("| Reproduction | Verified |");
+    expect(body).toContain("BUG_PRESENT");
+    expect(labelsFromCard(body)).toContain("verified-repro");
+    expect(labelsFromCard(body)).toEqual([...record.labels]);
+    const parsed = cardRecordFromComment(body);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.record.labels).toEqual(["verified-repro"]);
+      expect(parsed.record.labels).toEqual([...record.labels]);
+      expect(parsed.record.checks.find((check) => check.id === "reproduction")?.status).toBe(
+        "verified",
+      );
+    }
+  });
+
+  it("leaves the Labels line unchanged from the check job when finalize does not verify", async () => {
+    const checkJob = checkJobCard();
+    const labelsLineBefore = /^\*\*Labels:\*\*.*$/m.exec(checkJob.body)?.[0] ?? "";
+    expect(labelsLineBefore).toBe("**Labels:** none");
+
+    const { body, record } = await finalizeUpdate(
+      checkJob.body,
+      checkJob.record,
+      finalizeResult({
+        status: "unverified",
+        reason: "does not reproduce on reported tag",
+        label: null,
+        reported: { exitCode: 0, lastLine: "BUG_ABSENT", markerCount: 1 },
+        head: { exitCode: 0, lastLine: "BUG_ABSENT", markerCount: 1 },
+      }),
+    );
+
+    expect(/^\*\*Labels:\*\*.*$/m.exec(body)?.[0]).toBe(labelsLineBefore);
+    expect(labelsFromCard(body)).toEqual([]);
+    expect(record.labels).toEqual([]);
+    const parsed = cardRecordFromComment(body);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.record.labels).toEqual([]);
+    }
+  });
+
+  it("keeps a check job's needs-evidence label when finalize does not verify", async () => {
+    const checkJob = checkJobCard({
+      claims: {
+        ran: true,
+        reason: null,
+        ref: "23.9.1",
+        claims: [],
+        servedModel: "glm-5p3",
+        costUsd: 0.001,
+      },
+    });
+    const labelsLineBefore = /^\*\*Labels:\*\*.*$/m.exec(checkJob.body)?.[0] ?? "";
+    expect(labelsLineBefore).toBe("**Labels:** `needs-evidence`");
+
+    const { body, record } = await finalizeUpdate(
+      checkJob.body,
+      checkJob.record,
+      finalizeResult({
+        status: "unverified",
+        reason: "does not reproduce on reported tag",
+        label: null,
+        reported: { exitCode: 0, lastLine: "BUG_ABSENT", markerCount: 1 },
+        head: { exitCode: 0, lastLine: "BUG_ABSENT", markerCount: 1 },
+      }),
+    );
+
+    expect(/^\*\*Labels:\*\*.*$/m.exec(body)?.[0]).toBe(labelsLineBefore);
+    expect(record.labels).toEqual(["needs-evidence"]);
+  });
+
+  it("renders the same labels in the card line and the record for every fixture after finalize", async () => {
+    const claimsFixtures: ClaimsCheckInput[] = [
+      {
+        ran: true,
+        reason: null,
+        ref: "23.9.1",
+        claims: [
+          {
+            kind: "version",
+            value: "23.9.1",
+            status: "verified",
+            reason: "Verified 23.9.1.",
+            checkable: true,
+            path: "23.9.1",
+            line: null,
+          },
+        ],
+        servedModel: "glm-5p3",
+        costUsd: 0.001,
+      },
+      {
+        ran: true,
+        reason: null,
+        ref: "23.9.1",
+        claims: [
+          {
+            kind: "file",
+            value: "bug.py",
+            status: "failed",
+            reason: "Not found.",
+            checkable: true,
+            path: null,
+            line: null,
+          },
+        ],
+        servedModel: "glm-5p3",
+        costUsd: 0.001,
+      },
+      { ran: true, reason: null, ref: null, claims: [], servedModel: null, costUsd: null },
+      {
+        ran: false,
+        reason: "The claim check failed.",
+        ref: null,
+        claims: [],
+        servedModel: null,
+        costUsd: null,
+      },
+    ];
+    const fixedFixtures: FixedCheckInput[] = [
+      {
+        ran: true,
+        reason: null,
+        verified: false,
+        commit: null,
+        releaseTag: null,
+        servedModel: null,
+        costUsd: null,
+      },
+      {
+        ran: true,
+        reason: null,
+        verified: true,
+        commit: "7d21b9b1234567890abcdef1234567890abcdef12",
+        releaseTag: "26.12.0",
+        servedModel: "glm-5p3",
+        costUsd: 0.005,
+      },
+      {
+        ran: true,
+        reason: null,
+        verified: true,
+        commit: "7d21b9b1234567890abcdef1234567890abcdef12",
+        releaseTag: null,
+        servedModel: "glm-5p3",
+        costUsd: 0.005,
+      },
+    ];
+    const duplicateFixtures: DuplicateCheckInput[] = [
+      {
+        ran: true,
+        reason: null,
+        verified: false,
+        duplicateOf: null,
+        servedModel: null,
+        costUsd: null,
+      },
+      {
+        ran: true,
+        reason: null,
+        verified: true,
+        duplicateOf: 12,
+        servedModel: "glm-5p3",
+        costUsd: 0.002,
+      },
+    ];
+    const outcomes: ReproLaneResult[] = [
+      finalizeResult(),
+      finalizeResult({
+        status: "unverified",
+        reason: "does not reproduce on reported tag",
+        label: null,
+        reported: { exitCode: 0, lastLine: "BUG_ABSENT", markerCount: 1 },
+        head: { exitCode: 0, lastLine: "BUG_ABSENT", markerCount: 1 },
+      }),
+    ];
+
+    let checked = 0;
+    for (const claims of claimsFixtures) {
+      for (const fixed of fixedFixtures) {
+        for (const duplicate of duplicateFixtures) {
+          const checkJob = checkJobCard({ claims, fixed, duplicate });
+          for (const outcome of outcomes) {
+            const { body, record } = await finalizeUpdate(checkJob.body, checkJob.record, outcome);
+            const rendered = labelsFromCard(body);
+            expect(rendered).toEqual([...record.labels]);
+            const parsed = cardRecordFromComment(body);
+            expect(parsed.ok).toBe(true);
+            if (parsed.ok) {
+              expect(parsed.record.labels).toEqual(rendered);
+            }
+            expect(body.match(/^\*\*Labels:\*\*/gm)).toHaveLength(1);
+            if (outcome.status === "verified") {
+              expect(rendered).toContain("verified-repro");
+            }
+            checked += 1;
+          }
+        }
+      }
+    }
+    expect(checked).toBe(
+      claimsFixtures.length * fixedFixtures.length * duplicateFixtures.length * outcomes.length,
+    );
   });
 });

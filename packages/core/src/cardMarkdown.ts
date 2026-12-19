@@ -161,6 +161,16 @@ function renderCheckRow(check: EvidenceCardCheck, options: CardMarkdownOptions):
 }
 
 /**
+ * Renders the card's Labels line from the decided labels, one code span per
+ * label, or "none". Shared by the full render and by updates that rewrite the
+ * line in place. Pure.
+ */
+export function renderLabelsLine(labels: ReadonlyArray<string>): string {
+  const rendered = labels.length === 0 ? "none" : labels.map((label) => codeSpan(label)).join(", ");
+  return `**Labels:** ${rendered}`;
+}
+
+/**
  * Renders an Evidence Card as GitHub markdown. The output starts with the
  * hidden marker, shows one table of checks with the status as a word and the
  * evidence links, and ends with the footer that SignalKiln never closes,
@@ -185,9 +195,7 @@ export function renderCardMarkdown(card: EvidenceCard, options: CardMarkdownOpti
   lines.push("");
   lines.push(`**Summary:** ${neutralizeText(card.summary)}`);
   lines.push("");
-  const labels =
-    card.labels.length === 0 ? "none" : card.labels.map((label) => codeSpan(label)).join(", ");
-  lines.push(`**Labels:** ${labels}`);
+  lines.push(renderLabelsLine(card.labels));
   if (card.askBack !== null) {
     lines.push("");
     lines.push(`**Question for the reporter:** ${neutralizeText(card.askBack)}`);

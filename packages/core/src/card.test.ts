@@ -4,10 +4,23 @@ import {
   buildEvidenceCard,
   type ClaimsCheckInput,
   type DuplicateCheckInput,
+  decideLabels,
   type FixedCheckInput,
   isManagedLabel,
+  type LabelCheckResult,
   MANAGED_LABEL_PREFIXES,
 } from "./card.ts";
+import { renderCardMarkdown } from "./cardMarkdown.ts";
+import { buildEvidenceCardRecord } from "./cardRecord.ts";
+
+function labelsFromMarkdown(markdown: string): string[] {
+  const match = /^\*\*Labels:\*\* (.*)$/m.exec(markdown);
+  const text = match?.[1] ?? "";
+  if (text === "none") {
+    return [];
+  }
+  return text.split(", ").map((label) => label.replace(/^`+|`+$/g, ""));
+}
 
 function claimsInput(overrides: Partial<ClaimsCheckInput> = {}): ClaimsCheckInput {
   return {
@@ -694,5 +707,173 @@ describe("buildEvidenceCard", () => {
       "tests/test.py:42",
     );
     expect(card.labels).toContain("weakened-tests");
+  });
+});
+
+describe("decideLabels", () => {
+  function result(overrides: Partial<LabelCheckResult> = {}): LabelCheckResult {
+    return { id: "claims", status: "unverified", label: null, ...overrides };
+  }
+
+  it("collects only the labels proved by the final check results, in check order", () => {
+    const labels = decideLabels([
+      result({ id: "integrity", status: "failed", label: "weakened-tests" }),
+      result({ id: "reproduction", status: "verified", label: "verified-repro" }),
+      result({ id: "duplicate", status: "verified", label: "duplicate-candidate" }),
+      result({ id: "already-fixed", status: "verified", label: "likely-fixed:26.10.0" }),
+      result({ id: "claims", status: "verified" }),
+    ]);
+    expect(labels).toEqual([
+      "likely-fixed:26.10.0",
+      "duplicate-candidate",
+      "verified-repro",
+      "weakened-tests",
+    ]);
+  });
+
+  it("adds needs-evidence only for issue cards with nothing proven or disproven", () => {
+    const issueChecks = [
+      result({ id: "claims", status: "unverified" }),
+      result({ id: "already-fixed", status: "unverified" }),
+      result({ id: "duplicate", status: "unverified" }),
+    ];
+    expect(decideLabels(issueChecks)).toEqual(["needs-evidence"]);
+    expect(
+      decideLabels([
+        result({ id: "claims", status: "failed" }),
+        result({ id: "already-fixed", status: "unverified" }),
+        result({ id: "duplicate", status: "unverified" }),
+      ]),
+    ).toEqual([]);
+    // A PR integrity card has no issue checks, so it never gets needs-evidence.
+    expect(decideLabels([result({ id: "integrity", status: "verified" })])).toEqual([]);
+    expect(
+      decideLabels([result({ id: "integrity", status: "failed", label: "weakened-tests" })]),
+    ).toEqual(["weakened-tests"]);
+  });
+});
+
+describe("labels are decided once and rendered everywhere", () => {
+  it("keeps the rendered Labels line, the card labels and the record labels equal for every fixture", () => {
+    const verifiedClaim = {
+      kind: "symbol" as const,
+      value: "parse_date",
+      status: "verified" as const,
+      reason: "Found parse_date at src/dates.py:120.",
+      checkable: true,
+      path: "src/dates.py",
+      line: 120,
+    };
+    const failedClaim = {
+      kind: "file" as const,
+      value: "bug.py",
+      status: "failed" as const,
+      reason: "Not found in the repository.",
+      checkable: true,
+      path: null,
+      line: null,
+    };
+    const claimsFixtures: ClaimsCheckInput[] = [
+      claimsInput(),
+      claimsInput({ claims: [verifiedClaim] }),
+      claimsInput({ claims: [failedClaim] }),
+      claimsInput({ claims: [verifiedClaim, failedClaim] }),
+      claimsInput({ ran: false, reason: "The claim check failed." }),
+    ];
+    const fixedFixtures: FixedCheckInput[] = [
+      fixedInput(),
+      fixedInput({
+        verified: true,
+        commit: "2623269dab4de9d47750b1a8af5ae44240e13cf6",
+        releaseTag: "26.10.0",
+      }),
+      fixedInput({
+        verified: true,
+        commit: "2623269dab4de9d47750b1a8af5ae44240e13cf6",
+        releaseTag: null,
+      }),
+      fixedInput({ verified: true, commit: null, releaseTag: null }),
+    ];
+    const duplicateFixtures: DuplicateCheckInput[] = [
+      duplicateInput(),
+      duplicateInput({ verified: true, duplicateOf: 12 }),
+    ];
+    const reproductionFixtures: BuildEvidenceCardInput["reproduction"][] = [
+      undefined,
+      { ran: false, reason: "pending", status: "unverified", label: null, planned: true },
+      { ran: true, reason: null, status: "verified", label: "verified-repro" },
+      {
+        ran: true,
+        reason: "does not reproduce on reported tag",
+        status: "unverified",
+        label: null,
+      },
+    ];
+    const integrityFixtures: BuildEvidenceCardInput["integrity"][] = [
+      undefined,
+      {
+        ran: true,
+        status: "failed",
+        reason: "test weakening detected",
+        findings: [{ file: "tests/test.py", line: 42, detail: "skip" }],
+        selectedTests: 4,
+        baseFailed: 3,
+        basePassed: 1,
+        headPassed: 4,
+        headFailed: 0,
+        weakened: true,
+      },
+      {
+        ran: true,
+        status: "verified",
+        reason: null,
+        findings: [],
+        selectedTests: 4,
+        baseFailed: 3,
+        basePassed: 1,
+        headPassed: 4,
+        headFailed: 0,
+        weakened: false,
+      },
+    ];
+
+    let checked = 0;
+    for (const claims of claimsFixtures) {
+      for (const fixed of fixedFixtures) {
+        for (const duplicate of duplicateFixtures) {
+          for (const reproduction of reproductionFixtures) {
+            for (const integrity of integrityFixtures) {
+              const card = buildEvidenceCard(
+                input({ claims, fixed, duplicate, reproduction, integrity }),
+              );
+              const markdown = renderCardMarkdown(card, {
+                repoUrl: "https://github.com/owner/name",
+                ref: "HEAD",
+              });
+              const record = buildEvidenceCardRecord({
+                card,
+                repository: "owner/name",
+                title: "A report",
+                url: "https://github.com/owner/name/issues/2863",
+                updatedAt: "2026-12-18T10:00:00Z",
+              });
+              expect(labelsFromMarkdown(markdown)).toEqual([...card.labels]);
+              expect(record.labels).toEqual([...card.labels]);
+              for (const label of card.labels) {
+                expect(isManagedLabel(label)).toBe(true);
+              }
+              checked += 1;
+            }
+          }
+        }
+      }
+    }
+    expect(checked).toBe(
+      claimsFixtures.length *
+        fixedFixtures.length *
+        duplicateFixtures.length *
+        reproductionFixtures.length *
+        integrityFixtures.length,
+    );
   });
 });

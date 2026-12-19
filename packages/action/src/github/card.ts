@@ -1,4 +1,5 @@
 import { isManagedLabel } from "@signalkiln/core/card";
+import { renderLabelsLine } from "@signalkiln/core/cardMarkdown";
 import { type EvidenceCardRecord, renderCardRecordComment } from "@signalkiln/core/cardRecord";
 
 export const EVIDENCE_CARD_MARKER = "<!-- signalkiln:evidence-card v1 -->";
@@ -236,6 +237,7 @@ export async function replaceCardRow(
         `\n${input.row}\n\nSignalKiln reports evidence only`,
       );
   if (input.cardRecord !== undefined) {
+    updated = replaceLabelsLine(updated, input.cardRecord.labels);
     updated = replaceRecordComment(updated, input.cardRecord);
   }
   await client.issues.updateComment({
@@ -244,6 +246,24 @@ export async function replaceCardRow(
     comment_id: existing.id,
     body: updated,
   });
+}
+
+/**
+ * Rewrites the visible Labels line of a card body to the labels decided for
+ * the final check results, inserting it before the footer when the body has
+ * none. Pure.
+ */
+export function replaceLabelsLine(body: string, labels: ReadonlyArray<string>): string {
+  const line = renderLabelsLine(labels);
+  const pattern = /^\*\*Labels:\*\*[^\n]*/m;
+  if (pattern.test(body)) {
+    return body.replace(pattern, () => line);
+  }
+  const footer = /\nSignalKiln reports evidence only/;
+  if (footer.test(body)) {
+    return body.replace(footer, () => `\n${line}\n\nSignalKiln reports evidence only`);
+  }
+  return `${body.replace(/\n*$/, "")}\n${line}\n`;
 }
 
 /**

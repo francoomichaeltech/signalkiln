@@ -194,6 +194,60 @@ const CLAIMS_CHECK_ID = "claims";
 const FIXED_CHECK_ID = "already-fixed";
 const DUPLICATE_CHECK_ID = "duplicate";
 
+/**
+ * One final check result as the label decision sees it: the check id, its
+ * status, and the label that check result proves, or null. Every mode reduces
+ * its final check results to this shape, so decideLabels is the only place
+ * that decides labels.
+ */
+export interface LabelCheckResult {
+  readonly id: string;
+  readonly status: CheckStatus;
+  readonly label: string | null;
+}
+
+const LABEL_CHECK_ORDER: ReadonlyArray<string> = [
+  CLAIMS_CHECK_ID,
+  FIXED_CHECK_ID,
+  DUPLICATE_CHECK_ID,
+  "reproduction",
+  "integrity",
+];
+
+/**
+ * Decides the labels SignalKiln manages from the final set of check results.
+ * This is the one label decision: the labels applied to the issue, the card's
+ * Labels line and the hidden JSON record all use its output. A label is only
+ * assigned when the specific check result that proves it exists. needs-evidence
+ * applies to issue cards only (those with the claims, already-fixed and
+ * duplicate checks): nothing proven, nothing disproven, and no other
+ * SignalKiln label said anything yet. Pure.
+ */
+export function decideLabels(results: ReadonlyArray<LabelCheckResult>): ReadonlyArray<string> {
+  const byId = new Map(results.map((result) => [result.id, result]));
+  const labels: string[] = [];
+  for (const id of LABEL_CHECK_ORDER) {
+    const label = byId.get(id)?.label ?? null;
+    if (label !== null) {
+      labels.push(label);
+    }
+  }
+  const claims = byId.get(CLAIMS_CHECK_ID);
+  const fixed = byId.get(FIXED_CHECK_ID);
+  const duplicate = byId.get(DUPLICATE_CHECK_ID);
+  if (claims !== undefined && fixed !== undefined && duplicate !== undefined) {
+    const nothingVerified =
+      claims.status !== "verified" &&
+      fixed.status !== "verified" &&
+      duplicate.status !== "verified";
+    const nothingFailed = claims.status !== "failed";
+    if (nothingVerified && nothingFailed && labels.length === 0) {
+      labels.push("needs-evidence");
+    }
+  }
+  return labels;
+}
+
 function countByStatus(claims: ReadonlyArray<CardClaimInput>, status: CheckStatus): number {
   return claims.filter((claim) => claim.status === status).length;
 }
@@ -449,40 +503,50 @@ export function buildEvidenceCard(input: BuildEvidenceCardInput): EvidenceCard {
     input.reproduction?.ran === true && input.reproduction.status === "verified";
   const integrityWeakened = input.integrity?.ran === true && input.integrity.weakened;
 
-  const labels: string[] = [];
   // Every label requires the specific check result that proves it.
-  // claims-unverified: the claim check ran and verified nothing.
-  if (claimsUnverified) {
-    labels.push("claims-unverified");
-  }
-  // likely-fixed:<tag> or fixed-unreleased: a verified fix proposal.
-  if (fixedVerified && input.fixed.commit !== null) {
-    labels.push(
-      input.fixed.releaseTag === null
-        ? "fixed-unreleased"
-        : `likely-fixed:${input.fixed.releaseTag}`,
-    );
-  }
-  // duplicate-candidate: a verified duplicate proposal.
-  if (duplicateVerified) {
-    labels.push("duplicate-candidate");
-  }
-  if (reproductionVerified && input.reproduction?.label === "verified-repro") {
-    labels.push("verified-repro");
-  }
-  if (integrityWeakened) {
-    labels.push("weakened-tests");
-  }
-  // verified-repro stays unassigned until a reproduction check exists, and
-  // weakened-tests until a tests check exists; a verified claim check or fix
-  // proposal is not a reproduction.
-  // needs-evidence: nothing proven, nothing disproven, and no other SignalKiln
-  // label said anything yet.
-  const nothingVerified = claimsVerifiedCount === 0 && !fixedVerified && !duplicateVerified;
-  const nothingFailed = claimsStatus !== "failed";
-  if (nothingVerified && nothingFailed && labels.length === 0) {
-    labels.push("needs-evidence");
-  }
+  const labels = decideLabels([
+    {
+      id: CLAIMS_CHECK_ID,
+      status: claimsStatus,
+      label: claimsUnverified ? "claims-unverified" : null,
+    },
+    {
+      id: FIXED_CHECK_ID,
+      status: fixedVerified ? "verified" : "unverified",
+      label:
+        fixedVerified && input.fixed.commit !== null
+          ? input.fixed.releaseTag === null
+            ? "fixed-unreleased"
+            : `likely-fixed:${input.fixed.releaseTag}`
+          : null,
+    },
+    {
+      id: DUPLICATE_CHECK_ID,
+      status: duplicateVerified ? "verified" : "unverified",
+      label: duplicateVerified ? "duplicate-candidate" : null,
+    },
+    ...(input.reproduction === undefined
+      ? []
+      : [
+          {
+            id: "reproduction",
+            status: input.reproduction.status,
+            label:
+              reproductionVerified && input.reproduction.label === "verified-repro"
+                ? "verified-repro"
+                : null,
+          },
+        ]),
+    ...(input.integrity === undefined
+      ? []
+      : [
+          {
+            id: "integrity",
+            status: input.integrity.status,
+            label: integrityWeakened ? "weakened-tests" : null,
+          },
+        ]),
+  ]);
 
   return {
     item: input.item,
