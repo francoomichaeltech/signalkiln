@@ -143,3 +143,7 @@ Contributions").
 Parts of this project are written with a coding agent (Claude Code connected to
 Fireworks Nexus Auto, open-weight models). Every change is reviewed and must pass
 the checks above before it is committed.
+
+## Using AI tools
+
+You may use AI coding assistants. Say so in the pull request description and name the tool. Review and test the change yourself: you are responsible for every line you submit. The status rule applies to generated code too: only code sets a status, from machine evidence.

@@ -10,3 +10,4 @@ What changed and why.
 - [ ] `pnpm test` passes.
 - [ ] `pnpm build:action` was run and `dist/index.cjs` is committed when a bundled package changed.
 - [ ] No secrets, real tokens or `.env` files are included.
+- [ ] If AI tools were used, they are named in the description and I reviewed the output.

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  nextThemePreference,
   resolveTheme,
   THEME_BOOT_SCRIPT,
   themePreferenceOf,
+  toggledPreference,
+  toggledTheme,
 } from "./theme.ts";
 
 describe("resolveTheme", () => {
@@ -18,6 +19,13 @@ describe("resolveTheme", () => {
     expect(resolveTheme("dark", true)).toBe("dark");
     expect(resolveTheme("dark", false)).toBe("dark");
   });
+
+  it("follows the device when nothing is stored", () => {
+    expect(resolveTheme(themePreferenceOf(null), true)).toBe("dark");
+    expect(resolveTheme(themePreferenceOf(null), false)).toBe("light");
+    expect(resolveTheme(themePreferenceOf(""), true)).toBe("dark");
+    expect(resolveTheme(themePreferenceOf(""), false)).toBe("light");
+  });
 });
 
 describe("themePreferenceOf", () => {
@@ -30,11 +38,24 @@ describe("themePreferenceOf", () => {
   });
 });
 
-describe("nextThemePreference", () => {
-  it("cycles System, Light, Dark and back to System", () => {
-    expect(nextThemePreference("system")).toBe("light");
-    expect(nextThemePreference("light")).toBe("dark");
-    expect(nextThemePreference("dark")).toBe("system");
+describe("toggledTheme", () => {
+  it("switches from light to dark and from dark to light", () => {
+    expect(toggledTheme("light")).toBe("dark");
+    expect(toggledTheme("dark")).toBe("light");
+  });
+});
+
+describe("toggledPreference", () => {
+  it("switches explicit preferences to the other theme", () => {
+    expect(toggledPreference("light", false)).toBe("dark");
+    expect(toggledPreference("light", true)).toBe("dark");
+    expect(toggledPreference("dark", false)).toBe("light");
+    expect(toggledPreference("dark", true)).toBe("light");
+  });
+
+  it("uses the resolved device theme when the stored preference is system", () => {
+    expect(toggledPreference("system", false)).toBe("dark");
+    expect(toggledPreference("system", true)).toBe("light");
   });
 });
 

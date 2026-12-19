@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
-  nextThemePreference,
   resolveTheme,
   THEME_STORAGE_KEY,
   type ThemePreference,
   themePreferenceOf,
+  toggledPreference,
 } from "@/lib/theme";
 import styles from "./ThemeControl.module.css";
 
@@ -15,12 +15,6 @@ const OPTIONS: ReadonlyArray<{ readonly value: ThemePreference; readonly label: 
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
 ];
-
-const LABELS: Readonly<Record<ThemePreference, string>> = {
-  system: "System",
-  light: "Light",
-  dark: "Dark",
-};
 
 function ThemeIcon({ value }: { readonly value: ThemePreference }) {
   if (value === "light") {
@@ -133,6 +127,21 @@ function useThemePreference(): ThemePreference {
   return preference;
 }
 
+/** Tracks the device colour scheme live, so the mobile icon follows it. */
+function usePrefersDark(): boolean {
+  const [prefersDark, setPrefersDark] = useState(false);
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const update = () => setPrefersDark(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
+  return prefersDark;
+}
+
 /** The desktop three-way theme control. Hidden on mobile by the header. */
 export default function ThemeControl() {
   const preference = useThemePreference();
@@ -156,22 +165,25 @@ export default function ThemeControl() {
 }
 
 /**
- * The compact theme button for the mobile header: one icon button that cycles
- * System, Light and Dark, showing the icon of the current preference. Its
- * label names the current mode and the next one.
+ * The compact theme button for the mobile header: a two-state toggle that
+ * shows the theme currently applied (sun for light, moon for dark) and stores
+ * the explicit opposite theme when tapped. With no stored preference it
+ * follows the device, including live changes to the device setting.
  */
 export function MobileThemeControl({ className }: { readonly className?: string | undefined }) {
   const preference = useThemePreference();
-  const next = nextThemePreference(preference);
+  const prefersDark = usePrefersDark();
+  const applied = resolveTheme(preference, prefersDark);
+  const next = toggledPreference(preference, prefersDark);
   return (
     <button
       type="button"
       className={className}
-      aria-label={`Theme: ${LABELS[preference]}. Switch to ${LABELS[next]}`}
-      title={`Theme: ${LABELS[preference]}`}
+      aria-label={`Switch to ${next} theme`}
+      title={`Switch to ${next} theme`}
       onClick={() => setPreference(next, true)}
     >
-      <ThemeIcon value={preference} />
+      <ThemeIcon value={applied} />
     </button>
   );
 }

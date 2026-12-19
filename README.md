@@ -8,7 +8,7 @@ SignalKiln is a GitHub Action that checks the claims in every new issue and pull
 
 [Website](https://signalkiln.vercel.app) · [Live demo](https://signalkiln.vercel.app/demo) · [Results](https://signalkiln.vercel.app/results) · [GitHub Marketplace](https://github.com/marketplace/actions/signalkiln) · [Install guide](docs/install.md)
 
-![Evidence Card for issue 7 on signalkiln-demo: Claims, Already fixed, Duplicate and Reproduction checks with their statuses, evidence, models and costs](docs/images/evidence-card.png)
+![Evidence Card comment by github-actions on signalkiln-demo issue 7: a table with Claims, Already fixed, Duplicate and Reproduction rows showing status, evidence, model and cost, the summary 3 claims verified at 23.9.1, labels none, and the footer that SignalKiln reports evidence only](docs/images/evidence-card.png)
 
 ## Table of contents
 
@@ -211,9 +211,16 @@ Report vulnerabilities privately through the repository Security tab ("Report a 
 
 ## How this was built
 
-SignalKiln was built by one developer for the Fireworks Ultra-fast Buildathon (December 2026) with AI assistance, disclosed here as the event rules require. Most of the code was written by Claude Code running on Fireworks Nexus Auto, which routes to open-weight models. On December 17 and 18, while Nexus credits were low, another AI coding assistant wrote parts of the user interface and internal plumbing. Planning, specifications and code review were done with an AI chat assistant. The author directed the work, made the design and security decisions, reviewed every change and ran the full test suite before each commit. The first commit in this repository is 8d2d7ab on 2026-12-16.
+SignalKiln is a TypeScript monorepo (pnpm workspaces), bundled with esbuild into a single Node 24 action. It was developed with AI coding assistants, mainly Claude Code running on Fireworks Nexus Auto with open-weight models, under human review.
 
-An earlier static HTML concept and plan named SignalKiln existed before the event; no code from it is used in this repository.
+Every change passes the same gates locally and in CI:
+
+- type checking (`pnpm typecheck`)
+- lint and format (`pnpm lint`)
+- the full test suite (`pnpm test`)
+- a smoke test of the bundled action (`scripts/smoke-action.sh`)
+
+AI-assisted contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) for how to disclose them.
 
 ## License
 

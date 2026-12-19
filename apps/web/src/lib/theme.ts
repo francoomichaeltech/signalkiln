@@ -26,12 +26,20 @@ export function themePreferenceOf(stored: string | null): ThemePreference {
   return "system";
 }
 
-const THEME_CYCLE: ReadonlyArray<ThemePreference> = ["system", "light", "dark"];
+/** The explicit preference that shows the other theme than the one applied. Pure. */
+export function toggledTheme(applied: ResolvedTheme): ThemePreference {
+  return applied === "dark" ? "light" : "dark";
+}
 
-/** The next preference in the cycle System, Light, Dark, System. Pure. */
-export function nextThemePreference(preference: ThemePreference): ThemePreference {
-  const index = THEME_CYCLE.indexOf(preference);
-  return THEME_CYCLE[(index + 1) % THEME_CYCLE.length] ?? "system";
+/**
+ * The preference stored after tapping a two-state toggle: the opposite of the
+ * theme currently applied for this preference and device setting. Pure.
+ */
+export function toggledPreference(
+  preference: ThemePreference,
+  prefersDark: boolean,
+): ThemePreference {
+  return toggledTheme(resolveTheme(preference, prefersDark));
 }
 
 /**
