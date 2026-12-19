@@ -8,7 +8,7 @@ SignalKiln is a GitHub Action that checks the claims in every new issue and pull
 
 [Website](https://signalkiln.vercel.app) · [Live demo](https://signalkiln.vercel.app/demo) · [Results](https://signalkiln.vercel.app/results) · [GitHub Marketplace](https://github.com/marketplace/actions/signalkiln) · [Install guide](docs/install.md)
 
-![Evidence Card comment by github-actions on signalkiln-demo issue 7: a table with Claims, Already fixed, Duplicate and Reproduction rows showing status, evidence, model and cost, the summary 3 claims verified at 23.9.1, labels none, and the footer that SignalKiln reports evidence only](docs/images/evidence-card.png)
+![Evidence Card comment by github-actions on signalkiln-demo issue 7: a table with Claims, Already fixed, Duplicate and Reproduction rows showing status, evidence, model and cost, the summary 3 claims verified at 23.9.1, labels verified-repro, and the footer that SignalKiln reports evidence only](docs/images/evidence-card.png)
 
 ## Table of contents
 

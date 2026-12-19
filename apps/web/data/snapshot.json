@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-18T21:37:32.396Z",
+  "generatedAt": "2026-12-19T15:40:02.765Z",
   "repository": "francoomichaeltech/signalkiln-demo",
   "records": [
     {
@@ -9,7 +9,7 @@
       "kind": "issue",
       "title": "Black stops looking for config at first pyproject.toml file even if there's no black section in it",
       "url": "https://github.com/francoomichaeltech/signalkiln-demo/issues/3",
-      "updatedAt": "2026-12-18T16:52:36.734Z",
+      "updatedAt": "2026-12-19T15:39:34.776Z",
       "checks": [
         {
           "id": "claims",
@@ -80,7 +80,6 @@
       ],
       "summary": "Nothing could be verified from this report; more evidence is needed.",
       "labels": [
-        "needs-evidence",
         "verified-repro"
       ],
       "truncated": false
@@ -235,7 +234,7 @@
       "kind": "issue",
       "title": "Black 23.9.1 reformat already clean code expression and creates a line too long",
       "url": "https://github.com/francoomichaeltech/signalkiln-demo/issues/7",
-      "updatedAt": "2026-12-18T16:52:34.106Z",
+      "updatedAt": "2026-12-19T15:26:57.497Z",
       "checks": [
         {
           "id": "claims",
